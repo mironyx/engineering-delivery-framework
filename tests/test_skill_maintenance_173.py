@@ -2,7 +2,7 @@
 HLD reference, dead agent, template fence.
 
 Item 1 is a script contract (bin/check-checkpoints.py gains `--stage pr|end`; the agreed
-design keeps REQUIRED at 4bF,6b for the PR gate and adds 9 only for feature-end's audit).
+design keeps REQUIRED at 4bF,4dF,6b for the PR gate and adds 9 only for feature-end's audit).
 Items 2-6 are skill-prose contracts: keyword/ordering checks over bounded section slices,
 not exact sentences, so wording edits during review do not break them.
 """
@@ -91,18 +91,18 @@ def _write(tmp_path: pathlib.Path, text: str) -> pathlib.Path:
 class TestMissingStepsStage173:
     @pytest.mark.parametrize("tier", ["standard", "heavy", None])
     def test_173_end_stage_reports_4bF_6b_9_in_order(self, tier):
-        assert cc.missing_steps(tier, ["3c", "5"], stage="end") == ["4bF", "6b", "9"]
+        assert cc.missing_steps(tier, ["3c", "5"], stage="end") == ["4bF", "4dF", "6b", "9"]
 
     @pytest.mark.parametrize("tier", ["standard", "heavy"])
     def test_173_end_stage_reports_only_9_when_pr_rows_present(self, tier):
-        assert cc.missing_steps(tier, ["4bF", "6b", "8"], stage="end") == ["9"]
+        assert cc.missing_steps(tier, ["4bF", "4dF", "6b", "8"], stage="end") == ["9"]
 
     def test_173_end_stage_nothing_missing_when_9_present(self):
-        assert cc.missing_steps("standard", ["4bF", "6b", "8", "9"], stage="end") == []
+        assert cc.missing_steps("standard", ["4bF", "4dF", "6b", "8", "9"], stage="end") == []
 
     def test_173_pr_stage_does_not_require_9(self):
-        assert cc.missing_steps("standard", ["4bF", "6b"], stage="pr") == []
-        assert cc.missing_steps("heavy", ["4bF", "6b"]) == []  # default stage is pr
+        assert cc.missing_steps("standard", ["4bF", "4dF", "6b"], stage="pr") == []
+        assert cc.missing_steps("heavy", ["4bF", "4dF", "6b"]) == []  # default stage is pr
 
     @pytest.mark.parametrize("stage", ["pr", "end"])
     def test_173_light_never_missing_at_any_stage(self, stage):
@@ -110,12 +110,12 @@ class TestMissingStepsStage173:
 
     def test_173_required_tuple_is_unchanged_for_the_pr_gate(self):
         # Agreed deviation: 9 is NOT added to the global REQUIRED.
-        assert tuple(cc.REQUIRED) == ("4bF", "6b")
+        assert tuple(cc.REQUIRED) == ("4bF", "4dF", "6b")
 
 
 class TestCliStage173:
     def test_173_cli_stage_end_missing_9_exits_1(self, tmp_path):
-        log = _write(tmp_path, _log("standard", ["3c", "4bF", "5", "6", "6b", "8"]))
+        log = _write(tmp_path, _log("standard", ["3c", "4bF", "4dF", "5", "6", "6b", "8"]))
         result = _run(log, "--stage", "end")
         assert result.returncode == 1, result.stderr
         assert "missing: 9" in result.stdout
@@ -125,16 +125,16 @@ class TestCliStage173:
         log = _write(tmp_path, _log("heavy", ["3c", "5"]))
         result = _run(log, "--stage", "end")
         assert result.returncode == 1, result.stderr
-        assert "missing: 4bF,6b,9" in result.stdout
+        assert "missing: 4bF,4dF,6b,9" in result.stdout
 
     def test_173_cli_stage_end_complete_log_ok(self, tmp_path):
-        log = _write(tmp_path, _log("standard", ["3c", "4bF", "5", "6", "6b", "8", "9"]))
+        log = _write(tmp_path, _log("standard", ["3c", "4bF", "4dF", "5", "6", "6b", "8", "9"]))
         result = _run(log, "--stage", "end")
         assert result.returncode == 0, result.stderr
         assert result.stdout.strip() == "checkpoints: ok"
 
     def test_173_cli_default_stage_does_not_require_9(self, tmp_path):
-        log = _write(tmp_path, _log("standard", ["3c", "4bF", "5", "6", "6b", "8"]))
+        log = _write(tmp_path, _log("standard", ["3c", "4bF", "4dF", "5", "6", "6b", "8"]))
         for extra in ((), ("--stage", "pr")):
             result = _run(log, *extra)
             assert result.returncode == 0, (extra, result.stdout, result.stderr)

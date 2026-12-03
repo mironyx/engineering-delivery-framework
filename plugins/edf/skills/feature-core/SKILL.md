@@ -122,7 +122,8 @@ Before writing any code, list 2-3 approaches in 1-2 sentences each. Pick the one
 
 **Challenge the LLD in writing.** Answer these four questions before coding.
 Write an answer to each, even when the answer is "no change needed" — silence
-is not an answer.
+is not an answer. **Record the four answers in Step 3e's `### Design challenge` block** —
+they are part of the checklist artifact, not a scratchpad.
 
 1. Does the LLD reinvent something the repo already has? (grep before answering)
 2. Is there a simpler way to get the same behaviour? "Simpler" means fewer of
@@ -208,12 +209,12 @@ Implementation stays inline (Step 4L) — this is verification depth, not proces
 State the estimated line count, file count, tier, and reasoning before proceeding:
 > **Pressure: Standard** — ~45 lines across 2 source files (3 test files).
 
-### Step 3dF: Create session log
+### Step 3d: Create session log
 
-Create the session log **now**, before writing any code. This captures
-design rationale before context compacts, and the cost checkpoint table is appended
-incrementally through the pipeline. `/feature-end` will add the narrative sections
-later.
+Create the session log **now**, before writing any code, on **both tracks** — it holds
+Step 3e's checklist, which Step 7's gate reads. The Full track also appends cost checkpoints
+as the pipeline runs; the Light track writes no cost rows. `/feature-end` adds the narrative
+sections later.
 
 1. Derive the feature ID:
    ```bash
@@ -230,7 +231,7 @@ later.
    - **Issue:** #<N>
    - **Approach chosen:** <1-2 sentences from Step 3b>
    - **LLD deviations:** <what changed and why, or "none">
-   - **Pressure:** <standard | heavy> — <reasoning from Step 3c>
+   - **Pressure:** <light | standard | heavy> — <reasoning from Step 3c>
 
    ## Cost checkpoints
    | Step | Timestamp | Cost (cumulative) | Tokens (cumulative) | Note |
@@ -241,7 +242,10 @@ later.
    Leave this section with only its heading — no placeholder text. Every step below that
    would otherwise "note it in the Step 10 report" appends a bullet here **immediately**,
    not just at Step 10 (see Critical rules for the full justification).
-   Then immediately append the Step 3c checkpoint row with a live timestamp and cost query:
+   **Light track: omit the `## Cost checkpoints` section and skip the checkpoint append
+   below** — Step 8's gate is Full-track only too (see its note).
+   **Full track only:** then immediately append the Step 3c checkpoint row with a live
+   timestamp and cost query:
    ```bash
    bash ${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh ${CLAUDE_PLUGIN_ROOT}/bin/append-checkpoint.py \
      --step "3c" \
@@ -259,11 +263,75 @@ later.
    ```bash
    git add docs/sessions/YYYY-MM/YYYY-MM-DD-session-N-<slug>-<FEATURE_ID>.md
    ```
-   Do NOT commit yet — the file is live and will be amended with cost checkpoints.
+   Do NOT commit yet — the file is live and will be amended with Step 3e's checklist and,
+   on the Full track, cost checkpoints.
 
 This file is the session log. No rename later — `/feature-end` appends the remaining
 sections (work completed, LLD sync report, cost retrospective) into the same file.
 Do NOT use a `-draft` suffix — that is reserved for the compaction hook.
+
+### Step 3e: Build the spec traceability checklist (both tracks)
+
+Write the checklist **before any code exists**. It is the only step that compares the
+specification's words to the code: `edf:test-author` tests its reading of the spec, and the
+evaluator, `edf:pr-review`, typecheck and lint all measure against everything but it.
+
+Append to the session log:
+
+````markdown
+## Spec checklist
+
+### Design challenge (Step 3b)
+
+1. **Reinvents something in the repo?** <answer, with the grep result>
+2. **Simpler way?** <answer — name what got smaller, or "no smaller alternative">
+3. **Would you build it this way without the LLD?** <answer, or "yes — LLD shape kept">
+4. **What the LLD is silent on?** <answer, or "nothing found">
+
+### Traceability
+
+| Spec item | Source | Done at |
+|-----------|--------|---------|
+| <verb or field, as the spec words it> | LLD §6 | |
+````
+
+**One row per verb and per field — not per function, not per file.** Decompose the
+specification as written:
+
+- **Every verb** in an LLD contract sentence — "parse", "store", "return", "emit",
+  "reject", "log". "Parse claims and documents with the §4 schemas on write" is one verb
+  and gets one row; a TypeScript type annotation is not an implementation of it.
+- **Every field** named in an acceptance criterion, including ones the LLD's types leave
+  out. An AC naming `trigger`, `head`, `times`, `tokens` and `outcome` needs five rows; the
+  two the LLD's type happens to carry are not the criterion.
+- **Every column, header, config key or CLI flag** the spec names.
+
+Tag each row's `Source` as `AC <n>` or `LLD §<n>`. Leave `Done at` blank — Step 4dF (Full)
+or Step 4L (Light) fills it against the real diff.
+
+**Before filling any row whose verb reads, writes or computes, check reuse first.** Grep
+Step 4a's reuse findings (and the codebase) for an existing helper that already does it. If
+one exists, the cell is `reuse: <helper>` — a `file:line` pointing at new code is only for
+what no helper covers. A new reader/parser/writer that re-implements an existing one is the
+duplication this row exists to make visible.
+
+The gate accepts exactly four answers for a row:
+
+| `Done at` cell | Meaning |
+|---|---|
+| `src/foo.ts:42` | Implemented as the spec says |
+| `reuse: <helper>` | Implemented by the existing helper named — not new code |
+| `deviation: <reason>` | Deliberately built differently — the reason points at the `## Design deviations` entry |
+| `dropped: <reason>` | Consciously not done — the reason points at a Concerns & Deferred Items bullet |
+
+Deviating is not a failure of the checklist; **an empty cell is.** A deliberate deviation is
+a decision, and recording it is what makes it legible to `edf:feature-evaluator` and
+`edf:pr-review`, which otherwise see only an unexplained difference from the LLD. Step 3b's
+rules still apply: contract-preserving is built and noted, contract-changing stops and asks.
+
+**`dropped:` on an AC-sourced row is refused by the gate** — an AC is the contract, so
+dropping one is the stop-and-ask case above, not a log entry. It is legal only for
+something the *LLD* added on top of the ACs.
 
 ### Step 4a: Pre-implementation reuse search (both tracks)
 
@@ -313,11 +381,17 @@ No sub-agents. Write the fix and regression tests in one pass.
    bash ${CLAUDE_PLUGIN_ROOT}/starters/scripts/run-tests.sh <ts|p> <test-file>
    ```
    Runs only the affected test file (the script takes an optional path argument). Do not launch a sub-agent for this — the output is compact and belongs in the main context.
-4. **Boy Scout rule** — when you edit a file, leave it cleaner than you found it: fix dead
+4. **Tick the spec checklist (Step 3e) against the real diff.** Fill each `Done at` cell
+   from the code as it now exists — a `file:line`, a `reuse:`, a `deviation:`, or a
+   `dropped:`. A row you cannot fill is a sentence you did not implement. **For an AC-sourced
+   row the test must assert the value the unit returns**, not a row a helper wrote: that
+   proves the write path and says nothing about the read path the criterion names.
+5. **Boy Scout rule** — when you edit a file, leave it cleaner than you found it: fix dead
    code, duplication, or obvious naming problems on the lines you touch; never leave the
    touched code worse than it was. Scoped to touched lines only — never refactor unrelated code.
 
-Proceed to Step 5.
+Proceed to Step 5. Step 7's `check-spec-checklist.py` gate blocks the commit on any row
+still empty.
 
 ---
 
@@ -353,6 +427,10 @@ exported types, schemas, function signatures, and stub bodies that throw `not im
 No behaviour logic, no happy-path code, no error handling. The surface is derived from the
 LLD or issue contract, not from any implementation choice.
 
+**Do not fill in the stub bodies while the test-author runs.** Tests written against code
+that already exists pass on their first run, so they cannot show they would ever have
+failed — and a test that never failed is not evidence. Wait for the report, then Step 4cF.
+
 For bug fixes the interface usually already exists — skip the stub step and go straight to
 launching test-author. If the fix requires a new signature (e.g. adding a parameter), commit
 the signature change first.
@@ -384,9 +462,11 @@ requirements files the issue or LLD references. Pass this list regardless of whe
 `brief_path` is set — it is the fallback `edf:test-author` uses if the brief is missing or
 found insufficient.
 
-**If the sub-agent reports fewer than three observable properties** or reports unresolved
-spec gaps, **stop and escalate to the user** — the spec is too vague to implement against.
-Do not write the tests yourself.
+**A reported gap blocks implementation.** If the sub-agent reports fewer than three
+observable properties or unresolved spec gaps, stop: resolve each gap against the spec and
+state the resolution, or escalate to the user. Reading the report is not the same as
+answering its gaps, and an unanswered gap is where an invented behaviour gets in. Do not
+write the tests yourself. Give each resolution its own `## Spec checklist` row.
 
 **If `brief_path` was passed and the sub-agent's report shows `Brief usage: fell back`:**
 falling back after already reading the brief costs strictly more than never having built one
@@ -401,7 +481,7 @@ session logs) auditing whether `brief_path` is actually saving tokens.
 ```bash
 bash ${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh ${CLAUDE_PLUGIN_ROOT}/bin/append-checkpoint.py \
   --step "4bF" \
-  --note "test-author complete — <N> BDD properties, <all covered | N gaps> — brief: <used as-is | fell back (<reason>) | none provided>" \
+  --note "test-author complete — <N> BDD properties, <all covered | N gaps, each resolved or escalated> — brief: <used as-is | fell back (<reason>) | none provided>" \
   --issue <N>
 ```
 
@@ -438,6 +518,12 @@ property maps to a passing test. If the sub-agent missed a property you can see 
 spec, add the test yourself and note this **in the session log's Concerns & Deferred
 Items section, immediately** (so we can feed it back into the sub-agent's prompt) — not
 only in the Step 10 report.
+
+**The report is not the source of truth — Step 3e's checklist is.** The property list came
+from the same agent reading the same LLD, so checking tests against it is circular. Tick
+every `## Spec checklist` row against the real diff instead, and for each AC-sourced row
+confirm the test asserts **the value the unit returns** — not a row a helper wrote. A row
+the tests cannot demonstrate is a missing test, not a covered criterion.
 
 **Second challenge pass — the implementation now exists, so re-ask Step 3b question 4.**
 Gaps like a missing index only become visible once the real query or loop is written.
@@ -646,7 +732,19 @@ bash ${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh ${CLAUDE_PLUGIN_ROOT}/bin/append-
 
 ### Step 7: Commit
 
-Stage and commit with a conventional commit message referencing the issue number:
+**Checklist gate — both tracks, before the first commit:**
+
+```bash
+bash ${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh ${CLAUDE_PLUGIN_ROOT}/bin/check-spec-checklist.py \
+  --issue <N>
+```
+
+It reads the session log's `## Spec checklist` table. **Exit 1 (`spec: N untraced …`,
+`spec: AC item dropped …` or `missing: spec checklist`) — do not commit.** Fill each blank
+`Done at` cell from the real diff; a row that cannot be filled is a sentence of the spec
+that nothing implements. Re-run until it prints `spec: ok`.
+
+Then stage and commit with a conventional commit message referencing the issue number:
 
 ```bash
 git add <specific-files>
@@ -657,17 +755,18 @@ One commit per issue. Do not batch multiple issues.
 
 ### Step 8: Push and create PR
 
-**Checkpoint gate — Full track (Standard/Heavy) only, run before pushing.** Light track
-has no session log at this point, so it skips the gate (feature-end Step 2.2b audits it later).
+**Checkpoint gate — Full track (Standard/Heavy) only, run before pushing.** The Light track
+writes no cost rows, so this gate has nothing to require of it — it does still write the
+session log at Step 3d, whose `## Spec checklist` was already gated at Step 7.
 
 ```bash
 bash ${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh ${CLAUDE_PLUGIN_ROOT}/bin/check-checkpoints.py --issue <N>
 ```
 
 It reads the session log's `Pressure:` line and `## Cost checkpoints` table. **Exit 1
-(`missing: 4bF,6b` or `missing: session log`) — stop: do not push or create the PR.** Go back
-and run each missing step (test-author for 4bF, feature-evaluator for 6b) with its
-checkpoint, then re-run the gate. A hand-written row does not count — the rows come only
+(`missing: 4bF,4dF,6b` or `missing: session log`) — stop: do not push or create the PR.** Go back
+and run each missing step with its checkpoint (test-author for 4bF, self-check for 4dF,
+feature-evaluator for 6b), then re-run the gate. A hand-written row does not count — the rows come only
 from `append-checkpoint.py`. A `bulk: <steps>` line is a warning (several rows written
 within a minute, i.e. batched rather than live): append it to the session log's
 Concerns & Deferred Items section and continue.

@@ -26,16 +26,18 @@ flowchart TD
         S3B_LLD -->|"No — keep LLD shape"| S3C["S3c: Classify pressure<br/>Estimate src lines"]
         S3C --> S3C_SEC{"Security-sensitive?<br/>auth / payments / PII /<br/>secrets / external input"}
         S3C_SEC -->|"No"| F3DF
-        S3C_SEC -->|"Yes — verification = Standard"| F3DF["3dF: Create session log<br/>Approach rationale +<br/>cost checkpoint table"]
+        S3C_SEC -->|"Yes — verification = Standard"| F3DF["3d: Create session log<br/>Approach rationale<br/>(+ cost table — Full track)"]
     end
 
-    F3DF --> S4A["4a: Pre-implementation reuse search<br/>grep UI components, shared style classes,<br/>helpers + matching kb/anti-patterns.md rules"]
+    F3DF --> S3E["3e: Spec checklist — one row per verb<br/>and field from the ACs and LLD contract,<br/>+ the 4 design-challenge answers"]
+    S3E --> S4A["4a: Pre-implementation reuse search<br/>grep UI components, shared style classes,<br/>helpers + matching kb/anti-patterns.md rules"]
     S4A --> S3C_TIER{"Tier?"}
 
     %% ── Light track ──
     subgraph LIGHT["Light Track (<30 lines)"]
         L1["4L: Write fix directly"] --> L2["4L: Write 2-5 regression<br/>tests inline"]
         L2 --> L3["4L: Run target test file<br/>bash run-tests.sh ts &lt;test-file&gt;"]
+        L3 --> L4["4L: Tick spec checklist<br/>against the real diff"]
     end
 
     %% ── Full track ──
@@ -47,14 +49,14 @@ flowchart TD
         F3 --> F3_CHK{"Tests pass?"}
         F3_CHK -->|"No"| F3_FIX["Fix implementation"]
         F3_FIX --> F3
-        F3_CHK -->|"Yes"| F4["4dF: Self-check coverage +<br/>second challenge pass (LLD omissions)"]
+        F3_CHK -->|"Yes"| F4["4dF: Tick spec checklist against the real diff<br/>(AC rows: assert the returned value)<br/>+ second challenge pass (LLD omissions)"]
         F4 --> F4_CP["Append cost checkpoint<br/>step 4dF: implementation"]
     end
 
     S3C_TIER -->|"Light"| L1
     S3C_TIER -->|"Standard / Heavy"| F2
 
-    L3 --> S5
+    L4 --> S5
     F4_CP --> S5
 
     %% ── Verification & diagnostics ──
@@ -77,25 +79,27 @@ flowchart TD
         S6_CP --> S6B_GATE
     end
 
-    S6B_GATE{"Verification level?<br/>(Standard — Full track<br/>or security escalation)"} -->|"Light"| S7
+    S6B_GATE{"Verification level?<br/>(Standard — Full track<br/>or security escalation)"} -->|"Light"| S7_GATE
     S6B_GATE -->|"Standard"| S6B(("S6b: edf:feature-evaluator<br/>(brief_path)"))
     S6B --> S6B_CP["Append cost checkpoint<br/>step 6b: evaluator"]
     S6B_CP --> S6B_V{"Verdict?"}
-    S6B_V -->|"PASS"| S7
+    S6B_V -->|"PASS"| S7_GATE
     S6B_V -->|"WARNINGS"| S6B_W["Fix quick wins,<br/>note rest in PR"]
-    S6B_W --> S7
+    S6B_W --> S7_GATE
     S6B_V -->|"FAIL"| S6B_F["Fix -> re-run S5 + S6"]
     S6B_F --> S6B_REV(("Re-run evaluator, scoped<br/>recheck mode: prior_gaps<br/>+ fix_files only"))
     S6B_REV --> S6B_V2{"Verdict?"}
-    S6B_V2 -->|"PASS / WARNINGS"| S7
+    S6B_V2 -->|"PASS / WARNINGS"| S7_GATE
     S6B_V2 -->|"FAIL again"| S6B_STOP(["fa:fa-ban Pause and report"])
 
     %% ── Shared delivery ──
     subgraph DELIVER["Shared Delivery"]
-        S7["S7: git add & commit"] --> S8_TRACK{"Full track?"}
+        S7_GATE{"S7 gate:<br/>check-spec-checklist.py<br/>exit code?"} -->|"1: untraced /<br/>dropped AC"| S7_FIX["Fill Done at cells<br/>from the real diff"]
+        S7_FIX --> S7_GATE
+        S7_GATE -->|"0"| S7["S7: git add & commit"] --> S8_TRACK{"Full track?"}
         S8_TRACK -->|"Light: skip gate"| S8
         S8_TRACK -->|"Standard / Heavy"| S8_GATE{"S8 gate:<br/>check-checkpoints.py<br/>exit code?"}
-        S8_GATE -->|"1: missing 4bF / 6b"| S8_BACK["Run the missing step(s)<br/>with their checkpoints"]
+        S8_GATE -->|"1: missing 4bF / 4dF / 6b"| S8_BACK["Run the missing step(s)<br/>with their checkpoints"]
         S8_BACK --> S8_GATE
         S8_GATE -->|"0 (bulk = warning,<br/>log it)"| S8["S8: git push + create<br/>DRAFT PR"]
         S8 --> S8_DEV{"Design<br/>deviations?"}
@@ -136,8 +140,8 @@ flowchart TD
     classDef stop fill:#f7d6d6,stroke:#8a2d2d,color:#441a1a
 
     class START,DONE startend
-    class S3,S3_READ,S3_BRIEF,S3A,S3B,S3B_Q,S3B_DEV,S3C,F3DF,S4A,L1,L2,L3,F2_CP,F3,F3_FIX,F4,F4_CP,S5_CP,S6,S6_FIX,S6S,S6J,S6_CP,S6B_CP,S6B_W,S6B_F,S7,S8,S8_BACK,S8_CP,S8_PATCH,S9,S9_T,S9_D,S9_CP,S9_FIX,S9_SZ,S9_SELF,S9RERUN,S10,S10_F,S10_RDY,S10_OK,S10_CP,S10_W process
+    class S3,S3_READ,S3_BRIEF,S3A,S3B,S3B_Q,S3B_DEV,S3C,F3DF,S3E,S4A,L1,L2,L3,L4,F2_CP,F3,F3_FIX,F4,F4_CP,S5_CP,S6,S6_FIX,S6S,S6J,S6_CP,S6B_CP,S6B_W,S6B_F,S7,S8,S8_BACK,S8_CP,S8_PATCH,S9,S9_T,S9_D,S9_CP,S9_FIX,S9_SZ,S9_SELF,S9RERUN,S7_FIX,S10,S10_F,S10_RDY,S10_OK,S10_CP,S10_W process
     class S3A_FETCH,S8B,F2,S5,S5_E2E_RUN,S5_AUDIT,S6B,S6B_REV agent
-    class S3_EPIC,S3A_NEW,S3B_LLD,S3C_SEC,S3C_TIER,F2_CHK,F3_CHK,S5_CHK,S5_E2E,S6_CHK,S6B_GATE,S6B_V,S6B_V2,S8_DEV,S8_TRACK,S8_GATE,S9_B,S9_SZ_CHK,S10_CI decision
+    class S3_EPIC,S3A_NEW,S3B_LLD,S3C_SEC,S3C_TIER,F2_CHK,F3_CHK,S5_CHK,S5_E2E,S6_CHK,S6B_GATE,S6B_V,S6B_V2,S8_DEV,S8_TRACK,S8_GATE,S7_GATE,S9_B,S9_SZ_CHK,S10_CI decision
     class STOP_EPIC,STOP_SPEC,STOP_ASK,S6B_STOP stop
 ```
