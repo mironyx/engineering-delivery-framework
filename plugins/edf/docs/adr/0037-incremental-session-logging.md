@@ -42,16 +42,23 @@ The prefix is read from `$env:EDF_FEATURE_PREFIX` and falls back to `.env`.
 
 ### File created early, appended incrementally (Full track only)
 
-`/feature-core` creates the session log at Step 3dF (immediately after
+> **Superseded in part (2026-12-02) — see [ADR-0042](0042-spec-traceability-checklist.md).**
+> The Light track is no longer exempt. `/feature-core` Step 3d (renamed from 3dF) creates
+> the session log on both tracks, so the spec checklist has a file to live in before the
+> first commit; the Light log carries the approach rationale and the checklist, and no cost
+> checkpoint rows. Everything else below — feature-ID filenames, Full-track checkpoints,
+> `/feature-end` appending — stands unchanged.
+
+`/feature-core` creates the session log at Step 3d (immediately after
 pressure classification), writes the approach rationale and a cost checkpoint
 table header, then appends a cost row after each major phase boundary.
 `/feature-end` appends the remaining sections (narrative summary, LLD sync
 report, cost retrospective) and closes the file. There is no rename — the file
 is the session log from creation.
 
-**Light track:** exempt. Bug fixes under 30 lines skip this entirely —
-`/feature-end` writes the log in one shot as it does today (with the feature
-ID added to the filename).
+**Light track:** originally exempt. Bug fixes under 30 lines skipped this entirely and
+`/feature-end` wrote the log in one shot. ADR-0042 reverses this: the log is now created
+on both tracks, without cost rows.
 
 **Note on naming:** the `-draft` suffix is reserved for the compaction hook's
 pre-compaction snapshot. This ADR does not use it — the file is the live
@@ -59,7 +66,7 @@ session log from the moment `/feature-core` creates it.
 
 ### File format
 
-Created by `/feature-core` Step 3dF:
+Created by `/feature-core` Step 3d:
 
 ```markdown
 # Session log — [FEATURE_ID]
@@ -119,7 +126,7 @@ This is data-backed decomposing, enabled by the incremental checkpoints.
 
 | Skill | Obligation |
 |-------|-----------|
-| `/feature-core` | Full track: create log at Step 3dF with rationale + cost table header; append cost row at Steps 5, 8, 9 |
+| `/feature-core` | Both tracks: create log at Step 3d with rationale (plus the spec checklist, ADR-0042). Full track also: cost table header and cost rows at Steps 5, 8, 9 |
 | `/feature-end` | Step 2: find log by feature ID, append remaining sections; if not found, write one-shot |
 | `/feature-end` | Step 2.6: read checkpoint table for cost retro |
 
