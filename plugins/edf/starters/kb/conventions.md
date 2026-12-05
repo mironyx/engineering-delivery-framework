@@ -25,3 +25,15 @@ File naming and path conventions. Referenced by EDF skills.
 | migration-generate-cmd | <!-- e.g. `npx supabase db diff -f <name>` (declarative only) --> |
 | db-reset-cmd | <!-- e.g. `npx supabase db reset` --> |
 | migration-verify-cmd | <!-- e.g. `npx supabase db reset && npx supabase db diff` — must produce empty output (declarative only) --> |
+
+## Intent check (draft-PR-first mode)
+
+Off by default. `draft-pr-first: true` makes `feature-core` open a draft PR *before*
+implementation so an intent check (e.g. FCS V46) can run while the design is still cheap
+to fix. The other two keys only matter when the mode is on.
+
+| Concept | Pattern |
+|---|---|
+| draft-pr-first | <!-- e.g. `true` (blank/false = off) --> |
+| intent-comment-marker | <!-- substring identifying the intent comment among PR comments, e.g. `fcs-intent-check` --> |
+| intent-rerun-marker | <!-- head-commit-message marker that re-runs the check (default `[check intent]`) --> |

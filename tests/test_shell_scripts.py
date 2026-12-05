@@ -888,6 +888,112 @@ class TestE2eNeeded:
         assert self._run(repo).stdout.startswith("skip")
 
 
+# ── draft-pr.sh ──────────────────────────────────────────────────────────────
+
+
+class TestDraftPr:
+    """draft-pr-first mode: open/read/rerun are no-ops when the mode is off, so
+    projects that have not opted in keep today's behaviour."""
+
+    def _repo(self, tmp_path, conventions_rows):
+        repo = tmp_path / "repo"
+        (repo / "kb").mkdir(parents=True)
+        (repo / "kb" / "conventions.md").write_text(
+            "| Concept | Pattern |\n|---|---|\n" + conventions_rows
+        )
+        run = lambda *a: subprocess.run(["git", *a], cwd=repo, check=True, capture_output=True)
+        run("init", "-q", "-b", "main")
+        run("-c", "user.email=t@t", "-c", "user.name=t", "add", "-A")
+        run("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "base")
+        run("checkout", "-qb", "feat")
+        return repo
+
+    def _gh_shim_env(self, tmp_path, output=None):
+        fake_bin = tmp_path / "fakebin"
+        fake_bin.mkdir()
+        shim = fake_bin / "gh"
+        if output is None:
+            shim.write_text("#!/usr/bin/env bash\nexit 1\n")
+        else:
+            shim.write_text(
+                "#!/usr/bin/env bash\n"
+                f"echo '{output}'\n"
+            )
+        shim.chmod(0o755)
+        env = dict(os.environ)
+        env["PATH"] = f"{_to_msys2_path(fake_bin)}:{env.get('PATH', '')}"
+        return env
+
+    def test_open_is_noop_when_mode_off(self, tmp_path):
+        repo = self._repo(tmp_path, "")
+        result = _bash(BIN_DIR / "draft-pr.sh", "open", "--issue", "42", "--title", "x", cwd=repo)
+        assert result.returncode == 0, result.stderr
+        assert result.stdout.strip() == "draft-pr: off"
+
+    def test_open_missing_issue(self, tmp_path):
+        repo = self._repo(tmp_path, "")
+        result = _bash(BIN_DIR / "draft-pr.sh", "open", "--title", "x", cwd=repo)
+        assert result.returncode == 1
+        assert "Missing required argument: --issue" in result.stderr
+
+    def test_open_missing_title(self, tmp_path):
+        repo = self._repo(tmp_path, "")
+        result = _bash(BIN_DIR / "draft-pr.sh", "open", "--issue", "42", cwd=repo)
+        assert result.returncode == 1
+        assert "Missing required argument: --title" in result.stderr
+
+    def test_read_is_noop_when_mode_off(self, tmp_path):
+        repo = self._repo(tmp_path, "")
+        result = _bash(BIN_DIR / "draft-pr.sh", "read", cwd=repo)
+        assert result.returncode == 0, result.stderr
+        assert result.stdout.strip() == "intent: off"
+
+    def test_read_without_marker(self, tmp_path):
+        repo = self._repo(tmp_path, "| draft-pr-first | `true` |\n")
+        result = _bash(BIN_DIR / "draft-pr.sh", "read", "--pr", "42", cwd=repo)
+        assert result.returncode == 0, result.stderr
+        assert result.stdout.strip() == "intent: no-marker"
+
+    def test_rerun_is_noop_when_mode_off(self, tmp_path):
+        repo = self._repo(tmp_path, "")
+        result = _bash(BIN_DIR / "draft-pr.sh", "rerun", cwd=repo)
+        assert result.returncode == 0, result.stderr
+        assert result.stdout.strip() == "intent: off"
+
+    def test_no_subcommand_shows_usage(self, tmp_path):
+        repo = self._repo(tmp_path, "")
+        result = _bash(BIN_DIR / "draft-pr.sh", cwd=repo)
+        assert result.returncode == 1
+        assert "usage:" in result.stderr
+
+    def test_read_returns_marked_comment(self, tmp_path):
+        repo = self._repo(
+            tmp_path,
+            "| draft-pr-first | `true` |\n| intent-comment-marker | `fcs-intent-check` |\n",
+        )
+        env = self._gh_shim_env(tmp_path, output="CLAIM-D1-IS-TOO-VAGUE")
+        result = subprocess.run(
+            [_BASH_EXE, _to_msys2_path(BIN_DIR / "draft-pr.sh"), "read", "--pr", "42"],
+            capture_output=True, text=True, timeout=30, cwd=repo, env=env,
+        )
+        assert result.returncode == 0, result.stderr
+        assert result.stdout.splitlines()[0] == "intent: present"
+        assert "CLAIM-D1-IS-TOO-VAGUE" in result.stdout
+
+    def test_read_none_when_gh_finds_nothing(self, tmp_path):
+        repo = self._repo(
+            tmp_path,
+            "| draft-pr-first | `true` |\n| intent-comment-marker | `fcs-intent-check` |\n",
+        )
+        env = self._gh_shim_env(tmp_path)  # gh exits 1 → no comment
+        result = subprocess.run(
+            [_BASH_EXE, _to_msys2_path(BIN_DIR / "draft-pr.sh"), "read", "--pr", "42"],
+            capture_output=True, text=True, timeout=30, cwd=repo, env=env,
+        )
+        assert result.returncode == 0, result.stderr
+        assert result.stdout.strip() == "intent: none"
+
+
 # ── run-audit.sh --baseline ──────────────────────────────────────────────────
 
 

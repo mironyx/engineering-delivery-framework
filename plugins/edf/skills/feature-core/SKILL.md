@@ -55,9 +55,59 @@ For the TODO convention used throughout this pipeline (format, examples, when-to
 see [Managing technical debt](reference/tech-debt.md). All rules and examples in that file
 are binding — it is a relocation, not a downgrade.
 
+## Draft-PR-first mode (optional)
+
+An optional mode that opens a draft PR *before* implementation so an intent check (e.g.
+FCS V46) can run while the design is still cheap to fix. Off by default — every project
+not listed below is unchanged.
+
+Per-project settings live in `kb/conventions.md`:
+
+| Key | Meaning |
+|---|---|
+| `draft-pr-first` | `true` enables the mode |
+| `intent-comment-marker` | substring identifying the intent comment among PR comments (e.g. `fcs-intent-check`) |
+| `intent-rerun-marker` | head-commit-message marker that re-runs the check (default `[check intent]`) |
+
+The mode changes four places in this pipeline: Step 2 (open the draft PR), the early
+look + re-run after Step 3c, Step 8 (reuse the PR), and the Step 10 gate before marking
+ready. With the mode off, all four are no-ops.
+
 ## Steps — Shared preamble
 
 Execute sequentially. Do not skip steps. Do not ask for confirmation — only pause on blockers.
+
+### Step 2: Open the early draft PR (only when draft-pr-first is on)
+
+Opens a draft PR **before any code exists** so the intent check can run. With the setting
+off (the default), this step is a no-op.
+
+1. Read the issue to get its title and design reference:
+   ```bash
+   bash ${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh ${CLAUDE_PLUGIN_ROOT}/bin/tracker.py view <ref>
+   ```
+   Step 3 re-reads the issue for the full design context — here you need only the title
+   and the design-reference path from the body.
+2. Open the draft PR:
+   ```bash
+   bash ${CLAUDE_PLUGIN_ROOT}/bin/draft-pr.sh open \
+     --issue <ref> \
+     --title "<issue title>" \
+     --design-ref "<design doc path from the issue body>"
+   ```
+
+Read the first word of the output:
+
+- `draft-pr: off` — the project has not enabled the mode; skip the intent-check
+  checkpoints in Steps 3c and 10.
+- `draft-pr: opened <url>` / `draft-pr: exists <url>` — note the PR number; Step 8 reuses
+  it and Step 10 gates on its comment.
+- `draft-pr: error …` — opening failed; continue, and record in the Step 8 PR body that
+  no intent comment is expected.
+
+The body carries only `Closes #N` (or `Jira: KEY`) and the design reference — never
+`[skip-prcc]` or `[skip claims]`, which would suppress the run. **Do not wait** for the
+comment here: the check runs after the webhook is answered.
 
 ### Step 3: Read design context
 
@@ -208,6 +258,35 @@ Implementation stays inline (Step 4L) — this is verification depth, not proces
 
 State the estimated line count, file count, tier, and reasoning before proceeding:
 > **Pressure: Standard** — ~45 lines across 2 source files (3 test files).
+
+### Intent check — early look and re-run (only when draft-pr-first is on)
+
+After the design is read and the approach chosen (Steps 3–3c), read the intent comment
+if it has arrived. **Non-blocking — never poll for it.**
+
+```bash
+bash ${CLAUDE_PLUGIN_ROOT}/bin/draft-pr.sh read --pr <pr-number>
+```
+
+- `intent: off` / `intent: no-marker` — nothing to read; continue.
+- `intent: none` — the check has not finished; carry on, the Step 10 gate reads it.
+- `intent: present` — read the comment. For each **flagged** claim (*too vague* / *not in
+  the intent*):
+  - If it changes *what* gets built, fix the issue or LLD **before** Step 3e so the
+    checklist reflects the corrected spec.
+  - If it is wording only, fix the document where cheap.
+
+**Re-run is deliberate — offer it, do not auto-fire it.** The check runs once at draft
+open; every later run costs allowance and needs a deliberate marker commit (FCS's "runs are
+deliberate" rule). Offer a re-run only when a flagged claim changed *what* gets built and
+you fixed the document — a wording-only fix does not justify the cost:
+
+```bash
+bash ${CLAUDE_PLUGIN_ROOT}/bin/draft-pr.sh rerun
+```
+
+`rerun` pushes an empty commit whose head message carries the re-run marker (default
+`[check intent]`). Do not wait for its result — the Step 10 gate reads the comment again.
 
 ### Step 3d: Create session log
 
@@ -780,14 +859,22 @@ The script opens it as a **draft** — review (Step 9) and CI (Step 10) may stil
 and marking it ready only afterwards avoids ready-for-review automation (e.g. PR assessment
 bots) running on code that is about to change. Step 10 marks it ready.
 
+**Draft-PR-first mode:** reuse the draft PR opened in Step 2 instead of creating a second
+one. An open PR for the current branch is that early draft PR:
+
 ```bash
+EXISTING_PR=$(gh pr list --head "$(git branch --show-current)" --state open --json number -q '.[0].number' 2>/dev/null || true)
+REUSE_ARG=""
+[ -n "$EXISTING_PR" ] && REUSE_ARG="--reuse $EXISTING_PR"
+
 PR_URL=$(bash ${CLAUDE_PLUGIN_ROOT}/bin/create-feature-pr.sh \
   --issue <number> \
   --title "<short title>" \
   --summary "<1-3 bullet points>" \
   --design-ref "<path to design doc section>" \
   --tests-added <N> \
-  --tests-total "<N (M test files)>")
+  --tests-total "<N (M test files)>" \
+  $REUSE_ARG)
 PR_NUMBER=$(echo "$PR_URL" | grep -o '[0-9]*$')
 ```
 
@@ -941,6 +1028,21 @@ timeout.
 | `ci: fail(infra)` | Not a code failure. Do not change code. Run the `gh run rerun` it prints once; if it fails the same way, report it to the user as infra and stop. |
 | `ci: pending` | Still running after 9 min — run the same command once more. |
 | `ci: none` | No run for the head commit — usually a docs-only push that CI path-ignores. Report it; do not push again to trigger CI. |
+
+**Intent-check gate (only when draft-PR-first is on):** before marking the PR ready,
+read the intent comment one final time and resolve every flagged claim:
+
+```bash
+bash ${CLAUDE_PLUGIN_ROOT}/bin/draft-pr.sh read --pr <pr-number>
+```
+
+- `intent: none` or `intent: no-marker` — no comment arrived (or none is configured).
+  Append one line to the PR body: "Intent check: no comment arrived before review."
+- `intent: present` — for every **flagged** claim, confirm it is either addressed (a
+  document or code fix, linked) or recorded in the session log and PR body with the
+  reason it stands. Anything unresolved must be recorded before `gh pr ready`.
+
+If the mode is off (`intent: off`), skip this gate.
 
 **Mark the PR ready** once CI is `ci: pass` or `ci: none` and no review fixes remain — this
 is the single point where ready-for-review automation should fire, so push nothing after it:

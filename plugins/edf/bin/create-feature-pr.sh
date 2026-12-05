@@ -9,11 +9,13 @@
 #     --design-ref "<path to design doc section>" \
 #     --tests-added <N> \
 #     --tests-total "<N (M test files)>" \
-#     [--dry-run]
+#     [--dry-run] [--reuse <pr-number>]
 #
 # --issue may repeat: a PR fixing several issues gets one `Closes #N` (GitHub) or `Jira: KEY` line per issue.
 # The first issue is the primary one — it names the feature ID for cost tracking.
 # --dry-run prints the PR body and exits without calling gh.
+# --reuse updates an existing draft PR's title and body instead of creating a new one
+# (draft-pr-first mode: feature-core opened the PR before Step 3 and reuses it at Step 8).
 #
 # The PR is created as a draft: review fixes follow, and a draft keeps ready-for-review
 # automation (PR assessment bots) from running before the code settles. /feature-core
@@ -33,6 +35,7 @@ PLUGIN_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 # --- Parse arguments ---
 ISSUES=()
 DRY_RUN=0
+REUSE=""
 TITLE=""
 SUMMARY=""
 DESIGN_REF=""
@@ -43,6 +46,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --issue)       ISSUES+=("$2");   shift 2 ;;
     --dry-run)     DRY_RUN=1;        shift ;;
+    --reuse)       REUSE="$2";       shift 2 ;;
     --title)       TITLE="$2";       shift 2 ;;
     --summary)     SUMMARY="$2";     shift 2 ;;
     --design-ref)  DESIGN_REF="$2";  shift 2 ;;
@@ -112,8 +116,14 @@ case "$MAIN_STATUS" in
   "ci: fail"*) echo "WARNING: main is not green — $MAIN_STATUS. This PR's CI will inherit the failure." >&2 ;;
 esac
 
-PR_URL=$(gh pr create --draft --title "$TITLE" --base main --body "$PR_BODY")
-PR_NUMBER=$(echo "$PR_URL" | grep -o '[0-9]*$')
+if [[ -n "$REUSE" ]]; then
+  gh pr edit "$REUSE" --title "$TITLE" --body "$PR_BODY" > /dev/null
+  PR_NUMBER="$REUSE"
+  PR_URL=$(gh pr view "$REUSE" --json url -q '.url')
+else
+  PR_URL=$(gh pr create --draft --title "$TITLE" --base main --body "$PR_BODY")
+  PR_NUMBER=$(echo "$PR_URL" | grep -o '[0-9]*$')
+fi
 
 # --- Cost tracking (best-effort) ---
 COST_OUTPUT=$("${PLUGIN_ROOT}/hooks/run-python.sh" "${PLUGIN_ROOT}/bin/query-feature-cost.py" \

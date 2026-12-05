@@ -205,6 +205,10 @@ Each teammate receives this self-contained prompt (fill in the placeholders):
 >    **Follow every step in `edf:feature-end` without skipping — especially lld-sync (Step 1.5)
 >    and session log (Step 2). These are mandatory.**
 
+**Draft-PR-first mode:** when the project sets `draft-pr-first: true`, each teammate's
+`edf:feature-core` run opens its own early draft PR in its own worktree before reading the
+design. They are separate PRs, so opening them in parallel is fine — the lead does nothing extra.
+
 ### Step 5: Monitor
 
 Teammates notify the lead automatically when idle (PR created or blocked) — once per state
