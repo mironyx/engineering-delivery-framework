@@ -53,7 +53,7 @@ flowchart TD
     WAVE_ENTRY --> S4_PRE
 
     subgraph WAVE["Wave Orchestration (Steps 4-6)"]
-        S4B(("S4: Agent calls<br/>One per teammate<br/>Same message, background<br/>Team forms automatically")) --> S4B_NOTE["Each teammate: worktree →<br/>tag session → edf:feature-core<br/>(test-author, evaluator, pr-review,<br/>checkpoints mandatory) →<br/>report PR, wait —<br/>never self-invoke edf:feature-end;<br/>run it only on a lead message<br/>quoting the user's command"]
+        S4B(("S4: Agent calls<br/>One per teammate<br/>Same message, background<br/>Team forms automatically")) --> S4B_NOTE["Each teammate: worktree →<br/>tag session → edf:feature-core<br/>(draft PR first if on, test-author,<br/>evaluator, pr-review, checkpoints<br/>mandatory) → report PR, wait —<br/>never self-invoke edf:feature-end;<br/>run it only on a lead message<br/>quoting the user's command"]
         S4B_NOTE --> S5["S5: Monitor<br/>One notification per state change<br/>Board moves need no approval<br/>Answer offered actions"]
         S5 --> S6["S6: Report PRs to user"]
         S6 --> S6_GATE["Human review gate<br/>Lead MUST NOT send edf:feature-end<br/>autonomously"]

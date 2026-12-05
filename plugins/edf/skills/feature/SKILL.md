@@ -87,6 +87,10 @@ edf:feature-core <ref>
 
 This covers: read design → TDD → full verification → diagnostics → commit → PR + CI probe → review → report.
 
+If the project sets `draft-pr-first: true` in `kb/conventions.md`, feature-core opens an
+early draft PR (before reading the design) and reuses it at PR time, so an intent check can
+run before implementation. No change is needed here — feature-core owns that mode.
+
 ### Step 4: Stop — the PR awaits human review
 
 `/feature` ends when feature-core's Step 10 report is delivered. **Do not invoke

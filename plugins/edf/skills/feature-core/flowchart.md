@@ -6,11 +6,14 @@ are orange, blocking gates are red.
 
 ```mermaid
 flowchart TD
-    START(["fa:fa-play /feature-core invoked"]) --> S3
+    START(["fa:fa-play /feature-core invoked"]) --> S2
 
     %% ── Shared preamble ──
     subgraph PREAMBLE["Shared Preamble"]
-        S3["S3: Read issue<br/>tracker.py view"] --> S3_EPIC{"Epic label?"}
+        S2["S2: draft-pr.sh open<br/>early DRAFT PR"] --> S2_CFG{"draft-pr-first?"}
+        S2_CFG -->|"off (no-op)"| S3
+        S2_CFG -->|"on — PR opened"| S3["S3: Read issue<br/>tracker.py view"]
+        S3 --> S3_EPIC{"Epic label?"}
         S3_EPIC -->|"Yes"| STOP_EPIC(["fa:fa-ban Stop: use /feature epic"])
         S3_EPIC -->|"No"| S3_READ["Read referenced docs,<br/>LLDs, source files"]
         S3_READ --> S3A["S3a: Read LLD<br/>External Surfaces table"]
@@ -25,8 +28,9 @@ flowchart TD
         S3B_DEV --> S3C
         S3B_LLD -->|"No — keep LLD shape"| S3C["S3c: Classify pressure<br/>Estimate src lines"]
         S3C --> S3C_SEC{"Security-sensitive?<br/>auth / payments / PII /<br/>secrets / external input"}
-        S3C_SEC -->|"No"| F3DF
-        S3C_SEC -->|"Yes — verification = Standard"| F3DF["3d: Create session log<br/>Approach rationale<br/>(+ cost table — Full track)"]
+        S3C_SEC -->|"No"| S3_INTENT
+        S3C_SEC -->|"Yes — verification = Standard"| S3_INTENT["Early look + re-run<br/>(only if draft-pr-first):<br/>draft-pr.sh read —<br/>flagged claims? fix docs,<br/>then draft-pr.sh rerun"]
+        S3_INTENT --> F3DF["3d: Create session log<br/>Approach rationale<br/>(+ cost table — Full track)"]
     end
 
     F3DF --> S3E["3e: Spec checklist — one row per verb<br/>and field from the ACs and LLD contract,<br/>+ the 4 design-challenge answers"]
@@ -101,7 +105,7 @@ flowchart TD
         S8_TRACK -->|"Standard / Heavy"| S8_GATE{"S8 gate:<br/>check-checkpoints.py<br/>exit code?"}
         S8_GATE -->|"1: missing 4bF / 4dF / 6b"| S8_BACK["Run the missing step(s)<br/>with their checkpoints"]
         S8_BACK --> S8_GATE
-        S8_GATE -->|"0 (bulk = warning,<br/>log it)"| S8["S8: git push + create<br/>DRAFT PR"]
+        S8_GATE -->|"0 (bulk = warning,<br/>log it)"| S8["S8: git push + create DRAFT PR<br/>(reuse Step 2 draft if present<br/>— create-feature-pr.sh --reuse)"]
         S8 --> S8_DEV{"Design<br/>deviations?"}
         S8_DEV -->|"Yes"| S8_PATCH["Patch PR body"]
         S8_DEV -->|"No"| S8_CP["Append cost checkpoint<br/>step 8: PR link"]
@@ -121,7 +125,7 @@ flowchart TD
         S9_B -->|"No"| S9_D["Fix or defer"]
         S9_D --> S10["S10: Reconcile CI<br/>ci-status.py --wait 9"]
         S10 --> S10_CI{"CI?"}
-        S10_CI -->|"pass / none"| S10_RDY["gh pr ready"]
+        S10_CI -->|"pass / none"| S10_RDY["Intent gate (if on): read<br/>comment, resolve flagged claims<br/>→ gh pr ready"]
         S10_RDY --> S10_OK["Summarize report"]
         S10_CI -->|"fail(code)"| S10_F["Fix -> push"]
         S10_F --> S10
@@ -140,8 +144,8 @@ flowchart TD
     classDef stop fill:#f7d6d6,stroke:#8a2d2d,color:#441a1a
 
     class START,DONE startend
-    class S3,S3_READ,S3_BRIEF,S3A,S3B,S3B_Q,S3B_DEV,S3C,F3DF,S3E,S4A,L1,L2,L3,L4,F2_CP,F3,F3_FIX,F4,F4_CP,S5_CP,S6,S6_FIX,S6S,S6J,S6_CP,S6B_CP,S6B_W,S6B_F,S7,S8,S8_BACK,S8_CP,S8_PATCH,S9,S9_T,S9_D,S9_CP,S9_FIX,S9_SZ,S9_SELF,S9RERUN,S7_FIX,S10,S10_F,S10_RDY,S10_OK,S10_CP,S10_W process
+    class S3,S3_READ,S3_BRIEF,S3A,S3B,S3B_Q,S3B_DEV,S3C,F3DF,S3E,S4A,S2,S3_INTENT,L1,L2,L3,L4,F2_CP,F3,F3_FIX,F4,F4_CP,S5_CP,S6,S6_FIX,S6S,S6J,S6_CP,S6B_CP,S6B_W,S6B_F,S7,S8,S8_BACK,S8_CP,S8_PATCH,S9,S9_T,S9_D,S9_CP,S9_FIX,S9_SZ,S9_SELF,S9RERUN,S7_FIX,S10,S10_F,S10_RDY,S10_OK,S10_CP,S10_W process
     class S3A_FETCH,S8B,F2,S5,S5_E2E_RUN,S5_AUDIT,S6B,S6B_REV agent
-    class S3_EPIC,S3A_NEW,S3B_LLD,S3C_SEC,S3C_TIER,F2_CHK,F3_CHK,S5_CHK,S5_E2E,S6_CHK,S6B_GATE,S6B_V,S6B_V2,S8_DEV,S8_TRACK,S8_GATE,S7_GATE,S9_B,S9_SZ_CHK,S10_CI decision
+    class S3_EPIC,S3A_NEW,S3B_LLD,S3C_SEC,S3C_TIER,S2_CFG,F2_CHK,F3_CHK,S5_CHK,S5_E2E,S6_CHK,S6B_GATE,S6B_V,S6B_V2,S8_DEV,S8_TRACK,S8_GATE,S7_GATE,S9_B,S9_SZ_CHK,S10_CI decision
     class STOP_EPIC,STOP_SPEC,STOP_ASK,S6B_STOP stop
 ```
