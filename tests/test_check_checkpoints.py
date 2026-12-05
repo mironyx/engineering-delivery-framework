@@ -1,8 +1,8 @@
 """#168 — bin/check-checkpoints.py: the cost-checkpoint gate run before PR creation and at feature-end.
 
 Contract (issue #168 §2):
-- Standard/Heavy logs (and logs with no `Pressure:` line) must carry rows 4bF and 6b;
-  absent ones are printed as `missing: 4bF,6b` and the exit code is 1.
+- Standard/Heavy logs (and logs with no `Pressure:` line) must carry rows 4bF, 4dF and 6b;
+  absent ones are printed as `missing: 4bF,4dF,6b` and the exit code is 1.
 - Light logs never report missing rows; a log with no `## Cost checkpoints` table exits 0.
 - No session log at all -> `missing: session log`, exit 1.
 - >= 3 consecutive rows within 60 s of the run's first row -> `bulk: <steps>` (one line per run,
@@ -62,11 +62,12 @@ SPREAD_ALL = [
     ("3c", "2026-11-23T07:00:00Z"),
     ("4bF", "2026-11-23T07:10:00Z"),
     ("5", "2026-11-23T07:20:00Z"),
+    ("4dF", "2026-11-23T07:25:00Z"),
     ("6", "2026-11-23T07:30:00Z"),
     ("6b", "2026-11-23T07:40:00Z"),
     ("8", "2026-11-23T07:50:00Z"),
 ]
-SPREAD_NO_REQUIRED = [r for r in SPREAD_ALL if r[0] not in ("4bF", "6b")]
+SPREAD_NO_REQUIRED = [r for r in SPREAD_ALL if r[0] not in ("4bF", "4dF", "6b")]
 
 
 def _run(log_path: pathlib.Path, cwd: pathlib.Path | None = None) -> subprocess.CompletedProcess[str]:
@@ -126,13 +127,16 @@ class TestParseRows:
 class TestMissingSteps:
     @pytest.mark.parametrize("tier", ["standard", "heavy", None])
     def test_required_steps_absent_are_reported_in_order(self, tier):
-        assert cc.missing_steps(tier, ["3c", "5", "8"]) == ["4bF", "6b"]
+        assert cc.missing_steps(tier, ["3c", "5", "8"]) == ["4bF", "4dF", "6b"]
 
     def test_only_the_absent_one_is_reported(self):
-        assert cc.missing_steps("standard", ["3c", "4bF", "5"]) == ["6b"]
+        assert cc.missing_steps("standard", ["3c", "4bF", "5"]) == ["4dF", "6b"]
 
-    def test_nothing_missing_when_both_present(self):
-        assert cc.missing_steps("heavy", ["4bF", "6b"]) == []
+    def test_nothing_missing_when_all_present(self):
+        assert cc.missing_steps("heavy", ["4bF", "4dF", "6b"]) == []
+
+    def test_a_skipped_self_check_is_reported(self):
+        assert cc.missing_steps("standard", ["4bF", "6b"]) == ["4dF"]
 
     def test_light_never_misses(self):
         assert cc.missing_steps("light", []) == []
@@ -173,10 +177,10 @@ class TestBulkRuns:
 
 class TestMissingCli:
     @pytest.mark.parametrize("tier", ["standard", "heavy"])
-    def test_standard_and_heavy_without_4bF_and_6b_exit_1(self, tmp_path, tier):
+    def test_standard_and_heavy_without_required_rows_exit_1(self, tmp_path, tier):
         result = _run(_write(tmp_path, _log(tier, SPREAD_NO_REQUIRED)))
         assert result.returncode == 1
-        assert "missing: 4bF,6b" in _lines(result)
+        assert "missing: 4bF,4dF,6b" in _lines(result)
         assert "checkpoints: ok" not in _lines(result)
 
     def test_only_6b_missing(self, tmp_path):
@@ -188,7 +192,7 @@ class TestMissingCli:
     def test_absent_pressure_line_counts_as_standard(self, tmp_path):
         result = _run(_write(tmp_path, _log(None, SPREAD_NO_REQUIRED)))
         assert result.returncode == 1
-        assert "missing: 4bF,6b" in _lines(result)
+        assert "missing: 4bF,4dF,6b" in _lines(result)
 
     def test_light_is_never_missing(self, tmp_path):
         result = _run(_write(tmp_path, _log("light", [("3c", "2026-11-23T07:00:00Z")])))
@@ -215,11 +219,12 @@ class TestBulkCli:
     def test_bulk_is_a_warning_with_exit_0(self, tmp_path):
         rows = [("3c", "2026-11-23T07:00:00Z"), ("4bF", "2026-11-23T07:10:00Z"),
                 ("5", "2026-11-23T07:20:00Z"), ("6", "2026-11-23T07:20:10Z"),
-                ("6b", "2026-11-23T07:20:30Z"), ("8", "2026-11-23T07:20:50Z")]
+                ("4dF", "2026-11-23T07:20:20Z"), ("6b", "2026-11-23T07:20:30Z"),
+                ("8", "2026-11-23T07:20:50Z")]
         result = _run(_write(tmp_path, _log("standard", rows)))
         assert result.returncode == 0, result.stderr
         lines = _lines(result)
-        assert "bulk: 5,6,6b,8" in lines
+        assert "bulk: 5,6,4dF,6b,8" in lines
         assert "checkpoints: ok" not in lines
 
     def test_one_line_per_run(self, tmp_path):
@@ -236,7 +241,7 @@ class TestBulkCli:
         result = _run(_write(tmp_path, _log("standard", rows)))
         assert result.returncode == 1
         lines = _lines(result)
-        assert "missing: 4bF,6b" in lines
+        assert "missing: 4bF,4dF,6b" in lines
         assert "bulk: 3c,5,6" in lines
         assert "checkpoints: ok" not in lines
 
@@ -267,7 +272,7 @@ class TestIssueLookup:
             _log("standard", SPREAD_ALL), encoding="utf-8")
         result = self._run_issue(repo, "42")
         assert result.returncode == 1, result.stderr
-        assert "missing: 4bF,6b" in _lines(result)
+        assert "missing: 4bF,4dF,6b" in _lines(result)
 
     def test_no_session_log_for_issue(self, tmp_path, monkeypatch):
         monkeypatch.delenv("EDF_DOCS_DIR", raising=False)

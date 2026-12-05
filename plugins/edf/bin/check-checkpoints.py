@@ -9,8 +9,8 @@ Usage:
 Reads the session log's `## Cost checkpoints` table and its `Pressure:` line.
 
 Output (one line per finding):
-  missing: 4bF,6b      Standard/Heavy log without those rows (exit 1); with --stage end
-                       the review row 9 is required too (`missing: 4bF,6b,9`)
+  missing: 4bF,4dF,6b   Standard/Heavy log without those rows (exit 1); with --stage end
+                       the review row 9 is required too (`missing: 4bF,4dF,6b,9`)
   missing: session log no session log found for the issue (exit 1)
   bulk: 5,6,6b         >= 3 consecutive rows written within 60 s of the first — a
                        backfill signature (warning, exit 0); one line per run
@@ -35,7 +35,7 @@ import _edf_env
 import _feature_id
 from _tracker_contract import TrackerError
 
-REQUIRED = ("4bF", "6b")
+REQUIRED = ("4bF", "4dF", "6b")
 REQUIRED_AT_END = REQUIRED + ("9",)
 BULK_MIN_ROWS = 3
 BULK_WINDOW_SECONDS = 60
@@ -106,9 +106,10 @@ def bulk_runs(rows: list[tuple[str, datetime]]) -> list[list[str]]:
     return runs
 
 
-# Justification: --issue lookup reuses append-checkpoint's find_session_log so both scripts
-# resolve the same log (hyphenated module, loaded by path).
-def _find_log(issue: str) -> pathlib.Path | None:
+# Justification: --issue lookup reuses append-checkpoint's find_session_log so every script
+# resolves the same log (hyphenated module, loaded by path). Public because
+# check-spec-checklist.py path-loads this module to resolve its log identically.
+def find_log(issue: str) -> pathlib.Path | None:
     root = _feature_id.main_checkout_root()
     feature_id = _feature_id.resolve_feature_id(issue, root)
     spec = importlib.util.spec_from_file_location(
@@ -133,7 +134,7 @@ def main(argv: list[str] | None = None) -> int:
         log = pathlib.Path(args.session_log)
     else:
         try:
-            log = _find_log(args.issue)
+            log = find_log(args.issue)
         except TrackerError as e:
             print(f"Error: {e}", file=sys.stderr)
             return 1

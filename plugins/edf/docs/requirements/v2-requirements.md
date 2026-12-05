@@ -221,7 +221,7 @@ defect outside the current issue is found,
 
 **Acceptance Criteria:**
 
-- Given feature-core Step 3dF creates a session log, then the template includes a `## Problems & follow-ups`
+- Given feature-core Step 3d creates a session log, then the template includes a `## Problems & follow-ups`
   section with a note to record out-of-scope defects instead of silently fixing them.
 - Given a real defect or gap outside the current issue is found during implementation, then the agent records
   it in Problems & follow-ups as a title plus one-line description before proceeding — not silently

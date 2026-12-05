@@ -110,13 +110,13 @@ issue" in the session log.
 ls docs/sessions/YYYY-MM/*-<FEATURE_ID>.md 2>/dev/null | head -1
 ```
 If a file exists, skip to step 2.2 (append narrative). Otherwise, the file does not exist
-(Light track, or crash recovery where feature-core didn't run) — proceed to step 2.1 (write full log).
+(crash recovery where feature-core didn't run) — proceed to step 2.1 (write full log).
 
 **Do not skip.** A session log must always be written, even for small changes.
 
-**2.1 — Log not found (Light track / crash recovery): write full log in one pass**
+**2.1 — Log not found (crash recovery): write full log in one pass**
 
-If no existing session log was found (feature-core was on Light track, or was skipped):
+If no existing session log was found (feature-core was skipped, or crashed before Step 3d):
 
 1. Determine the filename:
    - Slug: derive from issue title (2-4 words, kebab-case).
@@ -143,10 +143,11 @@ If no existing session log was found (feature-core was on Light track, or was sk
    Use `## Approach rationale` as the first section even on Light track — it is cheap to add and valuable later.
 4. Skip to step 2.3 (stage).
 
-**2.2 — Log found (Full track): append narrative sections**
+**2.2 — Log found (both tracks): append narrative sections**
 
-Read the existing session log. It contains `## Approach rationale` and `## Cost checkpoints` written
-by feature-core (per ADR-0037). Append these sections **in this exact order with these exact headings:**
+Read the existing session log. It contains `## Approach rationale` written by feature-core
+(per ADR-0037), plus `## Cost checkpoints` on the Full track (per ADR-0037) and
+`## Spec checklist` on both (per ADR-0042). Append these sections **in this exact order with these exact headings:**
 
 - `## Work completed` — at most 6 bullets: PR link, key files, tests added
 - `## Decisions made` — at most 5 bullets of 1-2 lines; only decisions **not** already in
