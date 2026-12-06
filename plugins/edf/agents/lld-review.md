@@ -121,6 +121,16 @@ brief).
   LLD touches topics covered by the kb, it must have a "Reused helpers — DO NOT
   re-implement" table. Flag inlined queries or logic that duplicates a kb helper.
 
+- **Reinvention check** — for each new module, helper, component, type or utility the
+  design specifies, grep `src/` (beyond the `kb_architecture_path` catalogue) for an
+  existing implementation that already covers it. A design that specifies a new
+  reader/parser/writer/component re-implementing an existing one is a **warn** — the
+  fix is to reference the existing one in the Reused helpers table and drop the new
+  building block. Flag it as a **block** when the design would plainly bake the
+  duplication into implementation (e.g. a new module that wraps an existing helper's
+  behaviour under a different name). This is the design-time counterpart to
+  feature-core's Step 3b "reinvents something in the repo?" challenge.
+
 - **File path resolution** — every file path referenced in the LLD (in "Files to
   create/modify" lists, import examples, code samples) must either exist in the repo
   or be explicitly noted as to-be-created. Grep for each path. Broken paths are
@@ -181,10 +191,12 @@ Classify severity:
 
 - **block** — unjustified deviation from best practices, violated constraint with no
   justification, broken file path, unverifiable invariant, missing visual state, missing
-  Boundary Contract Audit, contract gap a /feature agent would fall into, security or
-  performance gap a /feature agent would bake into implementation
+  Boundary Contract Audit, contract gap a /feature agent would fall into, reinvention of
+  existing code that would plainly be baked into implementation, security or performance
+  gap a /feature agent would bake into implementation
 - **warn** — over-engineering concern, unstated trade-off, missing helper reuse table,
-  happy-path-only section, oversized task, ambiguous layer ownership, waste
+  reinvention of existing code, happy-path-only section, oversized task, ambiguous layer
+  ownership, waste
 
 ## Output
 
