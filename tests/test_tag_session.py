@@ -113,3 +113,33 @@ def test_rejects_neither_issue_nor_skill(tmp_path, monkeypatch):
     result = _run(repo, env)
     assert result.returncode != 0
     assert "exactly one of" in result.stderr
+
+
+def test_missing_session_id_fails_loudly(tmp_path, monkeypatch):
+    repo, _claude_dir, _session_id, env = _init_repo_with_session(tmp_path, monkeypatch)
+    env.pop("CLAUDE_CODE_SESSION_ID")
+
+    result = _run(repo, env, "--skill", "requirements")
+    assert result.returncode == 1
+    assert "CLAUDE_CODE_SESSION_ID is not set" in result.stderr
+
+
+def test_overwrite_warns_when_replacing_different_feature(tmp_path, capsys):
+    mod = _load_module()
+    prom = tmp_path / "session_feature.prom"
+    mod.update_prom_file(prom, "s1", "DRIFT-aaaaa")
+    mod.update_prom_file(prom, "s1", "RETRO-bbbbb")
+
+    captured = capsys.readouterr()
+    assert "already tagged DRIFT-aaaaa" in captured.err
+    assert "replacing with RETRO-bbbbb" in captured.err
+
+
+def test_overwrite_does_not_warn_for_same_feature(tmp_path, capsys):
+    mod = _load_module()
+    prom = tmp_path / "session_feature.prom"
+    mod.update_prom_file(prom, "s1", "DRIFT-aaaaa")
+    mod.update_prom_file(prom, "s1", "DRIFT-aaaaa")
+
+    captured = capsys.readouterr()
+    assert captured.err == ""
