@@ -85,84 +85,6 @@ def short_task_id() -> str:
     return (out or "0")[-5:]
 
 
-def find_session_jsonl_via_proc(claude_dir: pathlib.Path) -> pathlib.Path | None:
-    """Primary method: find the JSONL currently open by our parent Claude Code process.
-
-    Reliable in parallel agent-team mode — each teammate process has exactly one
-    session JSONL open for writing, so we can identify it without mtime races or
-    content searches that may match the lead's session instead.
-
-    Linux/WSL only — on Windows this always returns None and the content-based
-    fallback in find_session_jsonl() takes over.
-    """
-    try:
-        ppid = next(
-            line.split()[1]
-            for line in pathlib.Path("/proc/self/status").read_text().splitlines()
-            if line.startswith("PPid:")
-        )
-        for fd in pathlib.Path(f"/proc/{ppid}/fd").iterdir():
-            try:
-                target = fd.resolve()
-                if target.parent == claude_dir and target.suffix == ".jsonl":
-                    return target
-            except OSError:
-                continue
-    except Exception:
-        pass
-    return None
-
-
-def _first_user_message_text(jsonl_path: pathlib.Path) -> str:
-    """Return the concatenated text of the first user message in a JSONL, or ''."""
-    try:
-        with open(jsonl_path, encoding="utf-8", errors="replace") as f:
-            for line in f:
-                try:
-                    entry = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
-                if entry.get("type") != "user":
-                    continue
-                content = entry.get("message", {}).get("content", "")
-                if isinstance(content, str):
-                    return content
-                if isinstance(content, list):
-                    return " ".join(
-                        c.get("text", "") for c in content if isinstance(c, dict)
-                    )
-                return ""
-    except OSError:
-        pass
-    return ""
-
-
-def find_session_jsonl(claude_dir: pathlib.Path, feature_id: str | None = None, issue_number: str | None = None) -> pathlib.Path | None:
-    all_jsonl = sorted(claude_dir.glob("*.jsonl"), key=os.path.getmtime, reverse=True)
-    if not all_jsonl:
-        return None
-    if not feature_id or len(all_jsonl) == 1:
-        return all_jsonl[0]
-
-    # Parallel mode: each teammate's spawn prompt contains "issue #N" and "<prefix>-N" as
-    # the first user message. The lead's JSONL also contains these strings (in Agent
-    # tool-call payloads later in the file), so we must only match against the FIRST user
-    # message — which for teammates is the spawn prompt, and for the lead is the human's
-    # input. On Windows (no /proc), this fallback is the primary detection path.
-    search_terms = [feature_id]
-    if issue_number:  # GitHub only: Jira spawn prompts say "issue SCRUM-42", which feature_id matches
-        search_terms.append(f"issue #{issue_number}")
-    cutoff = time.time() - 600  # only consider sessions started in the last 10 minutes
-    recent = [f for f in all_jsonl if os.path.getmtime(f) > cutoff]
-
-    for jsonl in recent:
-        first_msg = _first_user_message_text(jsonl)
-        if any(t in first_msg for t in search_terms):
-            return jsonl
-
-    return all_jsonl[0]  # fall back to newest
-
-
 def write_custom_title(jsonl_path: pathlib.Path, session_id: str, title: str) -> None:
     with open(jsonl_path, "a", encoding="utf-8") as f:
         f.write(json.dumps({
@@ -184,6 +106,23 @@ def update_prom_file(prom_file: pathlib.Path, session_id: str, feature_id: str) 
     # /drift-scan then /retro in one session) ends up with two feature_id rows,
     # breaking the session_id join in the Grafana dashboard (many-to-many).
     session_prefix = f'claude_session_feature{{session_id="{session_id}",'
+
+    # The overwrite is deliberate, but replacing a mapping to a *different*
+    # feature is usually the symptom of a wrong session_id upstream (e.g. a
+    # teammate resolving to the lead's session). Make it loud instead of silent.
+    prior = next(
+        (line for line in existing.splitlines() if line.startswith(session_prefix)),
+        None,
+    )
+    if prior is not None:
+        old_feature = prior.split('feature_id="', 1)[1].split('"', 1)[0]
+        if old_feature != feature_id:
+            print(
+                f"[tag-session] session {session_id} is already tagged {old_feature}; "
+                f"replacing with {feature_id}",
+                file=sys.stderr,
+            )
+
     data_lines = [
         line for line in existing.splitlines(keepends=True)
         if line.startswith("claude_session_feature{") and not line.startswith(session_prefix)
@@ -231,36 +170,28 @@ def main() -> None:
             print(f"Error: {e}", file=sys.stderr)
             sys.exit(1)
 
-    issue_number = args.issue.lstrip("#") if args.issue and args.issue.lstrip("#").isdigit() else None
     claude_dir = pathlib.Path.home() / ".claude" / "projects" / project_key
-    env_session_id = os.environ.get("CLAUDE_CODE_SESSION_ID")
+    session_id = os.environ.get("CLAUDE_CODE_SESSION_ID")
 
-    # Old method: search for JSONL (kept for comparison during validation)
-    jsonl_path = (
-        find_session_jsonl_via_proc(claude_dir)
-        or find_session_jsonl(claude_dir, feature_id if args.issue else None, issue_number)
-    )
-    old_session_id = jsonl_path.stem if jsonl_path else None
-
-    # Compare old and new session ID sources
-    if env_session_id and old_session_id and env_session_id != old_session_id:
+    # Never guess the session. The env var is the only reliable source of the
+    # caller's own session id; the old /proc + newest-JSONL fallback picked the
+    # wrong file when several sessions share a project dir (e.g. after a resume),
+    # silently overwriting another session's tag.
+    if not session_id:
         print(
-            f"[tag-session] CLAUDE_CODE_SESSION_ID={env_session_id} but old method found {old_session_id}",
+            "[tag-session] CLAUDE_CODE_SESSION_ID is not set — refusing to guess a session. "
+            "Run from within a Claude Code session and retry.",
             file=sys.stderr,
         )
+        sys.exit(1)
 
-    # Prefer env var, fall back to old method
-    session_id = env_session_id or old_session_id
-    if not session_id:
-        print("No session ID found — skipping session tagging")
-        sys.exit(0)
-
-    # Resolve JSONL path from session_id when env var was the source
-    if jsonl_path is None and env_session_id:
-        jsonl_path = claude_dir / f"{env_session_id}.jsonl"
-    if not jsonl_path or not jsonl_path.exists():
-        print("No session JSONL found — skipping session tagging")
-        sys.exit(0)
+    jsonl_path = claude_dir / f"{session_id}.jsonl"
+    if not jsonl_path.exists():
+        print(
+            f"[tag-session] No session JSONL found for {session_id} — refusing to tag.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
 
     title = f"{feature_id} (cont)" if args.cont else feature_id
 
