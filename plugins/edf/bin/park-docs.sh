@@ -84,7 +84,11 @@ case "$MODE" in
       echo "land: restored $TAG but nothing differs from $(git branch --show-current) — no commit"
       exit 0
     fi
-    git commit -q -m "docs: session log and LLD sync ${ISSUE_LABEL}" || { echo "land: FAILED — commit" >&2; exit 1; }
+    git commit -q -m "docs: session log and LLD sync ${ISSUE_LABEL} [skip-prcc]" || {
+      echo "land: FAILED — commit (see the commit-msg hook output above)" >&2
+      echo "land: docs are staged on $(git branch --show-current) — commit them by hand once the hook is satisfied" >&2
+      exit 1
+    }
     # One retry after a rebase: parallel teammates land on the same base branch.
     if ! git push -q 2>/dev/null && ! { git pull --rebase -q 2>/dev/null && git push -q 2>/dev/null; }; then
       echo "land: committed $(git rev-parse --short HEAD) but push was rejected (protected branch?) — push it via a docs PR" >&2
