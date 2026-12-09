@@ -1131,6 +1131,53 @@ class TestParkDocs:
         subject = run("log", "-1", "--format=%s", "origin/main").stdout
         assert "SCRUM-7" in subject and "#SCRUM" not in subject
 
+    def test_land_commit_message_ends_with_skip_prcc(self, tmp_path):
+        repo, run = self._repos(tmp_path)
+        run("checkout", "-qb", "feat")
+        (repo / "docs" / "session-log-X-7.md").write_text("log\n")
+        assert _bash(BIN_DIR / "park-docs.sh", "park", "7", cwd=repo).returncode == 0
+        run("checkout", "-q", "main")
+        landed = _bash(BIN_DIR / "park-docs.sh", "land", "7", cwd=repo)
+        assert landed.returncode == 0, landed.stderr
+        subject = run("log", "-1", "--format=%s", "origin/main").stdout
+        assert subject.endswith("[skip-prcc]")
+
+    def test_land_succeeds_when_commit_msg_hook_demands_skip_prcc(self, tmp_path):
+        # #180: a repo whose commit-msg hook rejects docs-only commits lacking the
+        # [skip-prcc] tag used to make `land` fail; the commit message now carries it.
+        repo, run = self._repos(tmp_path)
+        hook = repo / ".git" / "hooks" / "commit-msg"
+        hook.write_text(
+            "#!/usr/bin/env bash\n"
+            "grep -q '\\[skip-prcc\\]' \"$1\" || { "
+            "echo 'commit-msg: docs-only commit — add [skip-prcc]'; exit 1; }\n"
+        )
+        hook.chmod(0o755)
+        run("checkout", "-qb", "feat")
+        (repo / "docs" / "session-log-X-7.md").write_text("log\n")
+        assert _bash(BIN_DIR / "park-docs.sh", "park", "7", cwd=repo).returncode == 0
+        run("checkout", "-q", "main")
+        landed = _bash(BIN_DIR / "park-docs.sh", "land", "7", cwd=repo)
+        assert landed.returncode == 0, landed.stderr
+
+    def test_land_failure_reports_docs_are_staged(self, tmp_path):
+        # #180: when the commit-msg hook rejects for another reason, land must say the
+        # docs are staged (not just "FAILED — commit") so recovery is obvious.
+        repo, run = self._repos(tmp_path)
+        hook = repo / ".git" / "hooks" / "commit-msg"
+        hook.write_text(
+            "#!/usr/bin/env bash\n"
+            "echo 'commit-msg: docs-only commit — add [skip-prcc]'; exit 1\n"
+        )
+        hook.chmod(0o755)
+        run("checkout", "-qb", "feat")
+        (repo / "docs" / "session-log-X-7.md").write_text("log\n")
+        assert _bash(BIN_DIR / "park-docs.sh", "park", "7", cwd=repo).returncode == 0
+        run("checkout", "-q", "main")
+        landed = _bash(BIN_DIR / "park-docs.sh", "land", "7", cwd=repo)
+        assert landed.returncode != 0
+        assert "docs are staged" in landed.stderr
+
     def test_rejects_malformed_ref(self, tmp_path):
         repo, _ = self._repos(tmp_path)
         bad = _bash(BIN_DIR / "park-docs.sh", "park", "x; rm -rf /", cwd=repo)
