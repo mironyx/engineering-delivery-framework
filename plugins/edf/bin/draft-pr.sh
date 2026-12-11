@@ -137,8 +137,8 @@ read_comment() {
     local comment
     # The intent comment is the one issue comment whose body carries the marker.
     # `contains` does a literal substring match — the marker must be quote-free.
-    comment="$(gh api "repos/{owner}/{repo}/issues/${pr_num}/comments" \
-        -q ".[] | select(.body | contains(\"${marker}\")) | .body" 2>/dev/null)" || true
+    comment="$(gh pr view "$pr_num" --json comments \
+        -q ".comments[].body | select(contains(\"${marker}\"))" 2>/dev/null)" || true
     if [[ -n "$comment" ]]; then
         echo "intent: present"
         printf '%s\n' "$comment"
