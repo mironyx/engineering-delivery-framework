@@ -19,16 +19,66 @@ BIN_DIR = pathlib.Path(__file__).resolve().parent.parent / "plugins" / "edf" / "
 HOOKS_DIR = pathlib.Path(__file__).resolve().parent.parent / "plugins" / "edf" / "hooks"
 SCRIPTS_DIR = pathlib.Path(__file__).resolve().parent.parent / "plugins" / "edf" / "starters" / "scripts"
 
-# Git for Windows provides bash at this path (MSYS2/Cygwin-based).
-_BASH_EXE = shutil.which("bash") or "bash"
+# Git for Windows provides bash at this path (MSYS2/Cygwin-based). Prefer it over
+# shutil.which("bash"), which on Windows can resolve to the WSL launcher in
+# System32 — WSL cannot open MSYS paths like /c/projects/..., so every call it
+# makes exits 127 instead of running the script.
+_GIT_BASH = r"C:\Program Files\Git\bin\bash.exe"
+_BASH_EXE = (
+    _GIT_BASH if pathlib.Path(_GIT_BASH).is_file() else (shutil.which("bash") or "bash")
+)
+
+
+_MOUNT_CACHE = {}
 
 
 def _to_msys2_path(p):
-    """Convert Windows path to MSYS2/Cygwin format: C:\\foo\\bar → /c/foo/bar"""
+    """Return a POSIX path in the form this bash install actually uses.
+
+    The mount prefix differs between installs: /c/... on most Git for Windows
+    builds, /cygdrive/c/... where the cygdrive prefix is in use. Ask bash once
+    per drive (cygpath) rather than assuming. The POSIX form matters for PATH
+    entries too — a drive letter's colon would split the list, so the shim
+    directory would silently lose its place and the real gh would run instead.
+    """
     s = str(p).replace("\\", "/")
-    if s[1:2] == ":":
-        s = "/" + s[0].lower() + s[2:]
-    return s
+    if os.name != "nt" or len(s) < 2 or s[1] != ":":
+        return s
+    drive = s[0].upper()
+    if drive not in _MOUNT_CACHE:
+        prefix = ""
+        try:
+            r = subprocess.run(
+                [_BASH_EXE, "-c", f"cygpath -u '{drive}:/'"],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+            if r.returncode == 0:
+                prefix = r.stdout.strip().rstrip("/")
+        except Exception:
+            pass
+        _MOUNT_CACHE[drive] = prefix
+    prefix = _MOUNT_CACHE[drive]
+    return f"{prefix}/{s[3:]}" if prefix else s
+
+
+def _path_with(fake_bin):
+    """PATH with ``fake_bin`` first, every entry converted to POSIX form.
+
+    The inherited PATH is Windows-style (semicolons, backslashes). Prefixing it
+    with a single POSIX entry makes MSYS drop the list, so the fake `gh` is
+    never found and the real one runs — convert entry by entry instead.
+    """
+    entries = [_to_msys2_path(fake_bin)]
+    entries += [_to_msys2_path(p) for p in os.environ.get("PATH", "").split(";") if p]
+    return ":".join(entries)
+
+
+# Git Bash here mounts /tmp on a directory the user cannot write, so mktemp fails
+# in every script that creates scratch files. Point TMPDIR at the Windows temp dir,
+# which bash can write; subprocesses inherit it from os.environ.
+os.environ.setdefault("TMPDIR", _to_msys2_path(tempfile.gettempdir()))
 
 
 def _bash(script_path, *args, cwd=None):
@@ -44,14 +94,27 @@ def _bash(script_path, *args, cwd=None):
 
 
 def _gh_available():
-    """Check if gh CLI is installed and authenticated."""
+    """Check if gh CLI is installed and authenticated with the scopes these tests use.
+
+    The project GraphQL queries need read:project. A token authenticated for
+    issues alone passes a bare `gh auth status` and then fails every
+    @gh_required test with a scope error, so the scope is part of the check.
+    """
     try:
         result = subprocess.run(
             ["gh", "auth", "status"], capture_output=True, timeout=10
         )
-        return result.returncode == 0
     except Exception:
         return False
+    if result.returncode != 0:
+        return False
+    text = (result.stdout + result.stderr).decode("utf-8", "replace")
+    # gh lists every logged-in account. Only the active one authenticates these
+    # tests, and it may lack the scope while another account on the machine has it.
+    for block in text.split("Logged in to github.com account ")[1:]:
+        if "Active account: true" in block:
+            return "project" in block
+    return False
 
 
 def _tracker(*args, cwd=None):
@@ -232,6 +295,16 @@ _LLD_FIXTURE = (
 _REQ_FIXTURE = BIN_DIR.parent / "docs" / "requirements" / "v1-requirements.md"
 
 
+# tracker.py invokes `gh` through subprocess, and Windows CreateProcess resolves
+# only .exe — an extensionless bash `gh` shim on PATH is unreachable from Python,
+# and a .cmd bridge is not usable either (CreateProcess does not run batch files
+# from an argv list). Tests that fake gh at that boundary can only run on POSIX.
+gh_shim_required = pytest.mark.skipif(
+    os.name == "nt",
+    reason="subprocess cannot resolve an extensionless gh shim on Windows",
+)
+
+
 def _write_graphql_gh_shim(fake_bin, title, body_file, log_file=None):
     """Fake `gh` answering `gh api graphql` with the issue envelope the tracker
     GitHub backend parses (data.repository.issue). Any other gh call fails."""
@@ -249,7 +322,7 @@ def _write_graphql_gh_shim(fake_bin, title, body_file, log_file=None):
         + log
         + "case \"$1 $2\" in\n"
         "  'api graphql')\n"
-        f"    python3 -c \"{envelope_py}\" '{_to_msys2_path(body_file)}' ;;\n"
+        f"    '{_to_msys2_path(sys.executable)}' -c \"{envelope_py}\" '{_to_msys2_path(body_file)}' ;;\n"
         "  *) exit 1 ;;\n"
         "esac\n"
     )
@@ -277,7 +350,7 @@ class TestBriefPackage:
         gh_shim.write_text("#!/usr/bin/env bash\nexit 1\n")
         gh_shim.chmod(0o755)
         env = dict(os.environ)
-        env["PATH"] = f"{_to_msys2_path(fake_bin)}:{env.get('PATH', '')}"
+        env["PATH"] = _path_with(fake_bin)
         result = subprocess.run(
             [_BASH_EXE, _to_msys2_path(BIN_DIR / "brief-package.sh"),
              "--issue", "abc", "--lld", "none", "--out", str(tmp_path / "b.md")],
@@ -363,6 +436,7 @@ class TestBriefPackage:
         assert "## Acceptance criteria" in body
         assert "## What to change" in body
 
+    @gh_shim_required
     def test_full_issue_body_included_even_with_no_ac_heading(self, tmp_path):
         # A body with no "## Acceptance criteria" heading: the whole body is
         # always included verbatim, so there is nothing to fall back from.
@@ -371,7 +445,7 @@ class TestBriefPackage:
         body_file.write_text("Schema foundations summary.\n\n## Test plan\n- run it\n")
         _write_graphql_gh_shim(fake_bin, "Schema foundations", body_file)
         env = dict(os.environ)
-        env["PATH"] = f"{_to_msys2_path(fake_bin)}:{env.get('PATH', '')}"
+        env["PATH"] = _path_with(fake_bin)
         out = tmp_path / "brief.md"
         result = subprocess.run(
             [_BASH_EXE, _to_msys2_path(BIN_DIR / "brief-package.sh"),
@@ -383,6 +457,7 @@ class TestBriefPackage:
         assert "schema foundations" in body.lower()
         assert "## Test plan" in body
 
+    @gh_shim_required
     def test_lld_falls_back_to_full_file_when_no_anchor_referenced(self, tmp_path):
         # No "## Design reference" section and no "#LLD-..." anchor anywhere in
         # the body: resolution must fail closed to the full LLD file.
@@ -391,7 +466,7 @@ class TestBriefPackage:
         body_file.write_text("Plain issue with no design reference.\n")
         _write_graphql_gh_shim(fake_bin, "No anchors", body_file)
         env = dict(os.environ)
-        env["PATH"] = f"{_to_msys2_path(fake_bin)}:{env.get('PATH', '')}"
+        env["PATH"] = _path_with(fake_bin)
         out = tmp_path / "brief.md"
         result = subprocess.run(
             [_BASH_EXE, _to_msys2_path(BIN_DIR / "brief-package.sh"),
@@ -441,6 +516,7 @@ class TestBriefPackage:
         assert "DECOY-PART-A-BODY-2-30" not in body
         assert "DECOY-PART-A-BODY-12-3" not in body
 
+    @gh_shim_required
     def test_resolves_every_design_reference_anchor_and_unions_their_reqs(self, tmp_path):
         # No real closed issue in this repo names more than one LLD-<anchor> in its
         # "## Design reference" section, so the redesign's "every anchor, not just
@@ -461,7 +537,7 @@ class TestBriefPackage:
         _write_graphql_gh_shim(fake_bin, 'Synthetic multi-anchor issue', body_file)
 
         env = dict(os.environ)
-        env["PATH"] = f"{_to_msys2_path(fake_bin)}:{env.get('PATH', '')}"
+        env["PATH"] = _path_with(fake_bin)
         out = tmp_path / "brief.md"
         result = subprocess.run(
             [
@@ -490,6 +566,7 @@ class TestBriefPackage:
         # Bounded: neither Part A section bleeds into the next story's.
         assert "## 2.5 Diagram click-through overlay" not in body
 
+    @gh_shim_required
     def test_design_reference_section_present_but_anchorless_does_not_widen_search(self, tmp_path):
         # Regression guard for a pr-review finding: a "## Design reference" section
         # that exists but names no #LLD-... anchor must NOT fall back to a
@@ -510,7 +587,7 @@ class TestBriefPackage:
         _write_graphql_gh_shim(fake_bin, 'Synthetic anchorless-design-reference issue', body_file)
 
         env = dict(os.environ)
-        env["PATH"] = f"{_to_msys2_path(fake_bin)}:{env.get('PATH', '')}"
+        env["PATH"] = _path_with(fake_bin)
         out = tmp_path / "brief.md"
         result = subprocess.run(
             [
@@ -530,6 +607,7 @@ class TestBriefPackage:
         assert "## Execution Order" in body  # proof the whole file was included
 
     @pytest.mark.parametrize("ref,expected", [("12", "12"), ("#12", "12")])
+    @gh_shim_required
     def test_ref_forms_read_issue_once_via_tracker(self, tmp_path, ref, expected):
         # One tracker call (one `gh api graphql`), no `gh issue view`; output
         # file is named without any leading '#'.
@@ -539,7 +617,7 @@ class TestBriefPackage:
         log = tmp_path / "gh.log"
         _write_graphql_gh_shim(fake_bin, "Synthetic tracker issue", body_file, log)
         env = dict(os.environ)
-        env["PATH"] = f"{_to_msys2_path(fake_bin)}:{env.get('PATH', '')}"
+        env["PATH"] = _path_with(fake_bin)
         repo = tmp_path / "repo"
         repo.mkdir()
         subprocess.run(["git", "init", "-q", str(repo)], check=True)
@@ -570,7 +648,7 @@ class TestBriefPackage:
         gh_shim.write_text("#!/usr/bin/env bash\nexit 1\n")
         gh_shim.chmod(0o755)
         env = dict(os.environ)
-        env["PATH"] = f"{_to_msys2_path(fake_bin)}:{env.get('PATH', '')}"
+        env["PATH"] = _path_with(fake_bin)
         result = subprocess.run(
             [_BASH_EXE, _to_msys2_path(BIN_DIR / "brief-package.sh"),
              "--issue", "SCRUM-12", "--lld", "none", "--out", str(tmp_path / "b.md")],
@@ -800,7 +878,7 @@ class TestRunAuditTypescriptFailureDetection:
         npm_shim.write_text(f"#!/usr/bin/env bash\ncat '{_to_msys2_path(out_file)}'\nexit 1\n")
         npm_shim.chmod(0o755)
         env = dict(os.environ)
-        env["PATH"] = f"{_to_msys2_path(fake_bin)}:{env.get('PATH', '')}"
+        env["PATH"] = _path_with(fake_bin)
         env.pop("EDF_AUDIT_WARN_ONLY", None)
         return subprocess.run(
             [_BASH_EXE, _to_msys2_path(SCRIPTS_DIR / "typescript" / "run-audit.sh")],
@@ -921,7 +999,7 @@ class TestDraftPr:
             )
         shim.chmod(0o755)
         env = dict(os.environ)
-        env["PATH"] = f"{_to_msys2_path(fake_bin)}:{env.get('PATH', '')}"
+        env["PATH"] = _path_with(fake_bin)
         return env
 
     def test_open_is_noop_when_mode_off(self, tmp_path):
@@ -1028,7 +1106,7 @@ class TestRunAuditBaseline:
         shim.write_text(f"#!/usr/bin/env bash\ncat '{_to_msys2_path(out)}'\nexit 1\n")
         shim.chmod(0o755)
         env = dict(os.environ)
-        env["PATH"] = f"{_to_msys2_path(fake_bin)}:{env.get('PATH', '')}"
+        env["PATH"] = _path_with(fake_bin)
         env.pop("EDF_AUDIT_WARN_ONLY", None)
         return scripts, repo, env
 
@@ -1140,7 +1218,7 @@ class TestParkDocs:
         landed = _bash(BIN_DIR / "park-docs.sh", "land", "7", cwd=repo)
         assert landed.returncode == 0, landed.stderr
         subject = run("log", "-1", "--format=%s", "origin/main").stdout
-        assert subject.endswith("[skip-prcc]")
+        assert subject.strip().endswith("[skip-prcc]")
 
     def test_land_succeeds_when_commit_msg_hook_demands_skip_prcc(self, tmp_path):
         # #180: a repo whose commit-msg hook rejects docs-only commits lacking the

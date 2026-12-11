@@ -92,6 +92,12 @@ def fake_gh(tmp_path, monkeypatch):
 @pytest.fixture(scope="session")
 def _fake_jira_cert(tmp_path_factory):
     """One throwaway TLS certificate per session. A missing openssl fails the test run — never skips."""
+    # The POSIX-only skip lives in `fake_jira`, but this fixture runs first (session
+    # scope, and a dependency of it), so on Windows it raised before that skip was
+    # reached and every dependent test errored instead of skipping.
+    if sys.platform == "win32":
+        pytest.skip("fake_jira is POSIX only, like fake_gh")
+
     from tests.fixtures.fake_jira import FakeJiraSetupError, generate_certificate
 
     try:
