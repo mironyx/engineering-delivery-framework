@@ -131,6 +131,14 @@ brief).
   behaviour under a different name). This is the design-time counterpart to
   feature-core's Step 3b "reinvents something in the repo?" challenge.
 
+- **Sibling conformance** — for each new file, list its parent directory and read
+  one or two peers; compare placement and export shape (factory vs class vs free
+  functions, interface vs concrete). **Block** when the repo has exactly one
+  existing pattern for this kind of code and the design adds a second; **warn**
+  when the analogue is loose or a departure goes unexplained. The reinvention
+  check above greps behaviour; this greps structure, and only this one catches
+  new behaviour landing in a second data-access style.
+
 - **File path resolution** — every file path referenced in the LLD (in "Files to
   create/modify" lists, import examples, code samples) must either exist in the repo
   or be explicitly noted as to-be-created. Grep for each path. Broken paths are

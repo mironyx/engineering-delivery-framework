@@ -170,9 +170,9 @@ if needed.
 
 Before writing any code, list 2-3 approaches in 1-2 sentences each. Pick the one that fixes the root cause with the least code. State why. Prefer fixing data at the source over adding complexity downstream.
 
-**Challenge the LLD in writing.** Answer these four questions before coding.
+**Challenge the LLD in writing.** Answer these five questions before coding.
 Write an answer to each, even when the answer is "no change needed" — silence
-is not an answer. **Record the four answers in Step 3e's `### Design challenge` block** —
+is not an answer. **Record the five answers in Step 3e's `### Design challenge` block** —
 they are part of the checklist artifact, not a scratchpad.
 
 1. Does the LLD reinvent something the repo already has? (grep before answering)
@@ -195,6 +195,11 @@ they are part of the checklist artifact, not a scratchpad.
 
    "LLD didn't mention it" is not a reason to skip an item. Skipping needs a reason
    the item does not apply.
+5. **Which existing module does this most resemble?** List the new file's parent
+   directory and read one or two peers — not from memory. Say whether your
+   placement and export shape match theirs; a new data-access module goes where
+   the other data-access modules go, in the shape they use. No peer of that
+   kind? Name the nearest structural analogue.
 
 Then act on what you found:
 
@@ -366,6 +371,7 @@ Append to the session log:
 2. **Simpler way?** <answer — name what got smaller, or "no smaller alternative">
 3. **Would you build it this way without the LLD?** <answer, or "yes — LLD shape kept">
 4. **What the LLD is silent on?** <answer, or "nothing found">
+5. **Which existing module does this most resemble?** <sibling path + shape match, or "no peer of this kind — nearest analogue: <path>">
 
 ### Traceability
 
@@ -960,11 +966,24 @@ bash ${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh ${CLAUDE_PLUGIN_ROOT}/bin/append-
 
 Triage each finding:
 
-- **Blocker / correctness issue** — fix it: update the code, re-run Step 5 (verification), add a commit, push. If fixing it surfaced something a future reader needs to know (a bug in the task's own tests, a measured finding outside this issue's scope, an assumption that turned out wrong), append it to the session log's Concerns & Deferred Items section immediately, not just the fix itself.
+- **Blocker / correctness issue** — fix it: update the code, re-run Step 5 (verification), add a commit. **Do not push yet** — see below. If fixing it surfaced something a future reader needs to know (a bug in the task's own tests, a measured finding outside this issue's scope, an assumption that turned out wrong), append it to the session log's Concerns & Deferred Items section immediately, not just the fix itself.
 - **Design contract mismatch** — check whether the design or the implementation is wrong:
   if the implementation is wrong, fix it; if the design is outdated, update the design doc in the same branch. Note which one was wrong, and why, in the session log's Concerns & Deferred Items section.
 - **Non-blocking suggestion** — decide whether it is worth fixing now (quick win) or deferring. If deferring, **leave a `TODO` comment in the affected file** (see [Managing technical debt](reference/tech-debt.md)) and append it **to the session log's Concerns & Deferred Items section, immediately** (see Critical rules).
 - **Style / minor** — fix if trivial; otherwise note in the session log's Concerns & Deferred Items section and move on.
+
+**Push once, after triage — not per finding** (only when triage produced fixes). Each
+push starts a full CI run against the PR head, so finding-by-finding pushes turn one
+review round into three or four runs. Commit each fix separately (history stays readable)
+and push after the last one:
+
+```bash
+git push
+```
+
+Anything that changes code later — a Step 10 CI failure, an `lld-sync` correction — gets
+its own push; that is the point of deferring this one. Do not push merely to see whether
+CI is happy: Step 5's verification already ran locally.
 
 **If no fixes were needed** (no blockers found, or only deferred non-blockers): skip the
 re-review section below and proceed to Step 10.
