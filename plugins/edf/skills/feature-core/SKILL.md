@@ -182,6 +182,11 @@ they are part of the checklist artifact, not a scratchpad.
    judges *alternatives to what the LLD proposes*; it does not argue against adding
    something the change genuinely needs (see question 4).
 3. Would you build it this way if the LLD didn't exist? If not, what differs?
+   Name the existing module this new code most resembles, and check your file
+   placement and export shape against it — its parent directory, not just its
+   behaviour. The siblings matter even when nothing in the repo does this
+   specific job: a new data-access module still goes where the other data-access
+   modules go, in the shape they use.
 4. **What does this change need that the LLD is silent on?** The LLD can only contain what
    its author thought of; omissions are invisible to every downstream check (tests,
    evaluator and conformance review all measure against the LLD). Walk this list against

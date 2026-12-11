@@ -131,6 +131,18 @@ brief).
   behaviour under a different name). This is the design-time counterpart to
   feature-core's Step 3b "reinvents something in the repo?" challenge.
 
+- **Sibling conformance** — for each new file in the design's "Files to create"
+  list, look at the module it most resembles and compare placement and export
+  shape with it — factory vs class vs free functions, interface vs concrete
+  export. A design that introduces a second way to structure a kind of code the
+  repo already structures one way (a new data-access module outside the
+  repository-factory directory, say) is a **warn**, or a **block** when the
+  convention is recorded in `kb_architecture_path` or the divergence would be
+  baked into implementation. The reinvention check above greps for *behaviour*
+  that already exists; this one greps by *directory and export shape*, and
+  catches the case where the behaviour is genuinely new. A design that departs
+  from the sibling shape deliberately must say so and why.
+
 - **File path resolution** — every file path referenced in the LLD (in "Files to
   create/modify" lists, import examples, code samples) must either exist in the repo
   or be explicitly noted as to-be-created. Grep for each path. Broken paths are
