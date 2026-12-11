@@ -21,7 +21,7 @@ flowchart TD
         S3A_NEW -->|"Yes"| S3A_FETCH(("Sub-agent: fetch docs<br/>return compact summary"))
         S3A_FETCH --> S3B
         S3A_NEW -->|"No"| S3B["S3b: List 2-3 approaches,<br/>pick simplest"]
-        S3B --> S3B_Q["S3b: Answer 4 LLD challenge<br/>questions in writing<br/>reinvention / simpler / would you / what is the LLD silent on"]
+        S3B --> S3B_Q["S3b: Answer 5 LLD challenge<br/>questions in writing<br/>reinvention / simpler / would you / silent-on / sibling"]
         S3B_Q --> S3B_LLD{"Improvement found?"}
         S3B_LLD -->|"Changes AC, contract,<br/>schema, other tasks' files"| STOP_ASK(["fa:fa-ban Stop: ask user"])
         S3B_LLD -->|"AC + contract unchanged<br/>— build your version"| S3B_DEV["Note deviation for<br/>PR Design deviations"]

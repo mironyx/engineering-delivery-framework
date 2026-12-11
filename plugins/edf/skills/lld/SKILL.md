@@ -276,7 +276,7 @@ Be adversarial. The goal is to find the gaps a future `/feature` run will fall i
 - **No HLD duplication.** Is anything in Part B copy-pasted from the HLD? Replace with a link.
 - **Open decisions surfaced.** Are there design questions still unresolved that the LLD silently picks a side on? List them at the top of the LLD as "Open questions" and flag to the user — do not decide in the LLD.
 - **Layer placement.** For each behaviour, is it in the right layer (DB constraint vs API guard vs UI guard)? Defence-in-depth is fine but the *primary* enforcement layer must be explicit.
-- **Sibling conformance.** For every file in the "Files to create" list, name the existing module it most resembles and check that its placement and export shape match. Compare against the *parent directory*, not just `kb/architecture.md`: where do its peers live, and are they factories, classes, free functions or hooks? A new `src/lib/memory/query-log.ts` exporting free functions is wrong when every peer under `src/lib/supabase/` exports a `create*Repository(db)` factory returning an interface — even though nothing else in the repo does its specific job. A reuse check asks "is this behaviour already implemented?"; this asks "is this shaped like the code around it?", and only the second catches a second data-access style. If the design departs from the sibling shape deliberately, say so and why.
+- **Sibling conformance.** Every file in "Files to create" names its nearest sibling and whether placement and export shape match (factory vs class vs free functions, interface vs concrete) — free functions in `src/lib/memory/query-log.ts` against peers under `src/lib/supabase/` that all export `create*Repository(db)`. Find the sibling by listing the new file's parent directory and reading one or two peers, not from memory. No peer of that kind? Name the nearest structural analogue. A deliberate departure says why.
 - **Attack surface / STRIDE-lite.** For each flow crossing a trust boundary or handling untrusted input, state the enforcement point for: injection (SQL/NoSQL/command/HTML), authZ (ownership/RLS on reads and writes), secrets (never in code/logs/URLs), error leakage, SSRF (server-side fetch of client-supplied URLs). No threat without a stated enforcement point.
 - **Diagram parse checks — run these FIRST; they gate every diagram check below.** A diagram
   that fails to parse renders as nothing, so a navigability finding against it names the wrong
@@ -394,7 +394,7 @@ describe('[context]')
 ```
 
 **Files to create/modify:**
-- `src/path/to/file.ts` — [what this file does]
+- `src/path/to/file.ts` — [what this file does] · sibling: `src/path/peer.ts` ([factory|class|free functions])
 ```
 
 ### Step 3b: Execution order

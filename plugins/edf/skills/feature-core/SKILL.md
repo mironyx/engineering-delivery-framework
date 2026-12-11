@@ -170,9 +170,9 @@ if needed.
 
 Before writing any code, list 2-3 approaches in 1-2 sentences each. Pick the one that fixes the root cause with the least code. State why. Prefer fixing data at the source over adding complexity downstream.
 
-**Challenge the LLD in writing.** Answer these four questions before coding.
+**Challenge the LLD in writing.** Answer these five questions before coding.
 Write an answer to each, even when the answer is "no change needed" — silence
-is not an answer. **Record the four answers in Step 3e's `### Design challenge` block** —
+is not an answer. **Record the five answers in Step 3e's `### Design challenge` block** —
 they are part of the checklist artifact, not a scratchpad.
 
 1. Does the LLD reinvent something the repo already has? (grep before answering)
@@ -182,11 +182,6 @@ they are part of the checklist artifact, not a scratchpad.
    judges *alternatives to what the LLD proposes*; it does not argue against adding
    something the change genuinely needs (see question 4).
 3. Would you build it this way if the LLD didn't exist? If not, what differs?
-   Name the existing module this new code most resembles, and check your file
-   placement and export shape against it — its parent directory, not just its
-   behaviour. The siblings matter even when nothing in the repo does this
-   specific job: a new data-access module still goes where the other data-access
-   modules go, in the shape they use.
 4. **What does this change need that the LLD is silent on?** The LLD can only contain what
    its author thought of; omissions are invisible to every downstream check (tests,
    evaluator and conformance review all measure against the LLD). Walk this list against
@@ -200,6 +195,11 @@ they are part of the checklist artifact, not a scratchpad.
 
    "LLD didn't mention it" is not a reason to skip an item. Skipping needs a reason
    the item does not apply.
+5. **Which existing module does this most resemble?** List the new file's parent
+   directory and read one or two peers — not from memory. Say whether your
+   placement and export shape match theirs; a new data-access module goes where
+   the other data-access modules go, in the shape they use. No peer of that
+   kind? Name the nearest structural analogue.
 
 Then act on what you found:
 
@@ -371,6 +371,7 @@ Append to the session log:
 2. **Simpler way?** <answer — name what got smaller, or "no smaller alternative">
 3. **Would you build it this way without the LLD?** <answer, or "yes — LLD shape kept">
 4. **What the LLD is silent on?** <answer, or "nothing found">
+5. **Which existing module does this most resemble?** <sibling path + shape match, or "no peer of this kind — nearest analogue: <path>">
 
 ### Traceability
 
