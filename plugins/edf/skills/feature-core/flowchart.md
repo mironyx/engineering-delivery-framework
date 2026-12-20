@@ -33,7 +33,7 @@ flowchart TD
         S3_INTENT --> F3DF["3d: Create session log<br/>Approach rationale<br/>(+ cost table — Full track)"]
     end
 
-    F3DF --> S3E["3e: Spec checklist — one row per verb<br/>and field from the ACs and LLD contract,<br/>+ the 4 design-challenge answers"]
+    F3DF --> S3E["3e: Spec checklist — one row per verb<br/>and field from the ACs and LLD contract,<br/>+ the 5 design-challenge answers"]
     S3E --> S4A["4a: Pre-implementation reuse search<br/>grep UI components, shared style classes,<br/>helpers + matching kb/anti-patterns.md rules"]
     S4A --> S3C_TIER{"Tier?"}
 
@@ -126,7 +126,11 @@ flowchart TD
         S9_D --> S10["S10: Reconcile CI<br/>ci-status.py --wait 9"]
         S10 --> S10_CI{"CI?"}
         S10_CI -->|"pass / none"| S10_RDY["Intent gate (if on): read<br/>comment, resolve flagged claims<br/>→ gh pr ready"]
-        S10_RDY --> S10_OK["Summarize report"]
+        S10_RDY --> S10_L["Fidelity ledger gate (if set):<br/>fidelity-ledger.py --wait 9<br/>triage claims + unrequested rows"]
+        S10_L --> S10_L_CHK{"Triage changed<br/>code or docs?"}
+        S10_L_CHK -->|"No"| S10_OK["Summarize report"]
+        S10_L_CHK -->|"Yes (max 2 rounds)"| S10_L_FIX["Commit -> push<br/>re-check CI + ledger"]
+        S10_L_FIX --> S10_L
         S10_CI -->|"fail(code)"| S10_F["Fix -> push"]
         S10_F --> S10
         S10_CI -->|"fail(infra)"| S10_W["gh run rerun once<br/>(no code change)"]
@@ -144,8 +148,8 @@ flowchart TD
     classDef stop fill:#f7d6d6,stroke:#8a2d2d,color:#441a1a
 
     class START,DONE startend
-    class S3,S3_READ,S3_BRIEF,S3A,S3B,S3B_Q,S3B_DEV,S3C,F3DF,S3E,S4A,S2,S3_INTENT,L1,L2,L3,L4,F2_CP,F3,F3_FIX,F4,F4_CP,S5_CP,S6,S6_FIX,S6S,S6J,S6_CP,S6B_CP,S6B_W,S6B_F,S7,S8,S8_BACK,S8_CP,S8_PATCH,S9,S9_T,S9_D,S9_CP,S9_FIX,S9_SZ,S9_SELF,S9RERUN,S7_FIX,S10,S10_F,S10_RDY,S10_OK,S10_CP,S10_W process
+    class S3,S3_READ,S3_BRIEF,S3A,S3B,S3B_Q,S3B_DEV,S3C,F3DF,S3E,S4A,S2,S3_INTENT,L1,L2,L3,L4,F2_CP,F3,F3_FIX,F4,F4_CP,S5_CP,S6,S6_FIX,S6S,S6J,S6_CP,S6B_CP,S6B_W,S6B_F,S7,S8,S8_BACK,S8_CP,S8_PATCH,S9,S9_T,S9_D,S9_CP,S9_FIX,S9_SZ,S9_SELF,S9RERUN,S7_FIX,S10,S10_F,S10_RDY,S10_L,S10_L_FIX,S10_OK,S10_CP,S10_W process
     class S3A_FETCH,S8B,F2,S5,S5_E2E_RUN,S5_AUDIT,S6B,S6B_REV agent
-    class S3_EPIC,S3A_NEW,S3B_LLD,S3C_SEC,S3C_TIER,S2_CFG,F2_CHK,F3_CHK,S5_CHK,S5_E2E,S6_CHK,S6B_GATE,S6B_V,S6B_V2,S8_DEV,S8_TRACK,S8_GATE,S7_GATE,S9_B,S9_SZ_CHK,S10_CI decision
+    class S3_EPIC,S3A_NEW,S3B_LLD,S3C_SEC,S3C_TIER,S2_CFG,F2_CHK,F3_CHK,S5_CHK,S5_E2E,S6_CHK,S6B_GATE,S6B_V,S6B_V2,S8_DEV,S8_TRACK,S8_GATE,S7_GATE,S9_B,S9_SZ_CHK,S10_CI,S10_L_CHK decision
     class STOP_EPIC,STOP_SPEC,STOP_ASK,S6B_STOP stop
 ```

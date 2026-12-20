@@ -37,3 +37,13 @@ to fix. The other two keys only matter when the mode is on.
 | draft-pr-first | <!-- e.g. `true` (blank/false = off) --> |
 | intent-comment-marker | <!-- substring identifying the intent comment among PR comments, e.g. `fcs-intent-check` --> |
 | intent-rerun-marker | <!-- head-commit-message marker that re-runs the check (default `[check intent]`) --> |
+
+## Fidelity ledger (FCS)
+
+Off by default. Setting `fidelity-comment-marker` makes `feature-core` read FCS's
+fidelity ledger at Step 10 once the PR is ready, triage the forward ledger (claims not
+fully realised) and the reverse ledger (unrequested behaviour), and push fixes.
+
+| Concept | Pattern |
+|---|---|
+| fidelity-comment-marker | <!-- substring identifying the fidelity ledger comment among PR comments, e.g. `fcs-fidelity-ledger` --> |

@@ -73,6 +73,20 @@ The mode changes four places in this pipeline: Step 2 (open the draft PR), the e
 look + re-run after Step 3c, Step 8 (reuse the PR), and the Step 10 gate before marking
 ready. With the mode off, all four are no-ops.
 
+## Fidelity ledger gate (optional)
+
+FCS posts a fidelity ledger on a ready PR and edits the same comment on each later
+push. It compares the recorded intent with the code in both directions: the **forward**
+ledger lists every claim not fully realised (with a triage reason), and the **reverse**
+ledger under *Unrequested behaviour* lists what the code does that no claim asks for.
+
+| Key | Meaning |
+|---|---|
+| `fidelity-comment-marker` | substring identifying the ledger comment among PR comments (e.g. `fcs-fidelity-ledger`). Absent or blank — gate off |
+
+The gate runs once, at Step 10 after `gh pr ready` — the ready event is what triggers
+FCS. With the key unset it is a no-op.
+
 ## Steps — Shared preamble
 
 Execute sequentially. Do not skip steps. Do not ask for confirmation — only pause on blockers.
@@ -1064,13 +1078,69 @@ bash ${CLAUDE_PLUGIN_ROOT}/bin/draft-pr.sh read --pr <pr-number>
 If the mode is off (`intent: off`), skip this gate.
 
 **Mark the PR ready** once CI is `ci: pass` or `ci: none` and no review fixes remain — this
-is the single point where ready-for-review automation should fire, so push nothing after it:
+is the single point where ready-for-review automation should fire. Push nothing after it,
+unless the fidelity ledger gate below produces a fix: that push is what makes FCS re-assess
+the new head.
 
 ```bash
 gh pr ready <pr-number>
 ```
 
 If CI ended as unresolved infra failure, leave the PR as a draft and say so in the report.
+
+**Fidelity ledger gate (only when `fidelity-comment-marker` is set):** FCS runs the
+ledger on the ready PR. Read it and act on every row — it is the last check that the code
+does what the intent said, and that anything extra is seen.
+
+```bash
+bash ${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh ${CLAUDE_PLUGIN_ROOT}/bin/fidelity-ledger.py --pr <pr-number> --wait 9
+```
+
+`--wait 9` polls until the ledger has been assessed against the current head commit — give
+the Bash call a 600000 ms timeout.
+
+| First line | Action |
+|---|---|
+| `ledger: off` | `fidelity-comment-marker` is not configured — skip this gate. |
+| `ledger: ready` | The comment body follows. Triage every row below. |
+| `ledger: pending` | Still running (or still on an earlier commit) after 9 min — run the same command once more. If it is still pending, append one line to the PR body: "Fidelity ledger: not ready before report." and stop the loop. |
+| `ledger: none` | No ledger comment appeared. Append one line to the PR body: "Fidelity ledger: no comment arrived before report." and continue. |
+
+**Triage (`ledger: ready`).** Every row is LLM-judged evidence, not a verdict — but every
+row gets looked at: fix it, or record why it stands.
+
+- **A claim not fully realised** (verdict *Partially realised* / *Not realised*; triage
+  *Not implemented* / *Implemented differently* / *Can't tell*) — one of:
+  - **Code is missing it** → implement it (Steps 4–5), add the test, commit.
+  - **The claim is wrong** (overstated, or pulled from a wider design document) →
+    correct the source document (issue / LLD / PR body) and record the dismissal with
+    its reason in the session log and PR body.
+  - **Built differently on purpose** → record it under `## Design deviations` in the
+    PR body and in the session log.
+- **Unrequested behaviour** (the reverse ledger — not automatically wrong) — one of:
+  - **Remove it** if it is scope creep or accidental.
+  - **Keep it and say so**: it is not in the intent yet, so add it to the LLD (or
+    `## Design deviations` in the PR body) and note why in the session log.
+  - **Dismiss it** as a ledger miss (claims extraction can miss intent) — record the
+    reason in the session log, no code change.
+- **Could not verify** rows — no action; check by hand if cheap and note the result.
+
+**If triage changed code or docs**, commit and push. The PR is already ready, so the push
+re-runs CI and FCS replaces the ledger for the new head:
+
+```bash
+git push
+bash ${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh ${CLAUDE_PLUGIN_ROOT}/bin/ci-status.py --pr <pr-number> --wait 9
+bash ${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh ${CLAUDE_PLUGIN_ROOT}/bin/fidelity-ledger.py --pr <pr-number> --wait 9
+```
+
+Reconcile the CI outcome as at the top of Step 10, then triage the new ledger the same
+way. **Two rounds is the cap** — anything still open after the second re-read is recorded
+in the session log and the report, not fixed in a third.
+
+A **docs-only commit** pushed after a clean ledger (session log, LLD text) would still
+replace it with a docs-only ledger — put `[skip claims]` in its commit message so FCS
+keeps the current ledger. Never add that token to a commit that changes code.
 
 Then summarise what was done:
 
@@ -1079,6 +1149,7 @@ Then summarise what was done:
 - Tests added / total
 - Review outcome: what was found, what was fixed, what was deferred
 - CI outcome: pass / fail (always known by this point — no "pending" in the report), and whether the PR was marked ready
+- Fidelity ledger outcome: fixed / recorded / dismissed rows, or "not configured" / "no comment arrived"
 - Any warnings or notes (PR size, diagnostics findings, design drift)
 - Suggested next item from the board
 
