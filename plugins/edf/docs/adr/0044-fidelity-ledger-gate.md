@@ -28,9 +28,14 @@ via `kb/conventions.md`:
 |---|---|
 | `fidelity-comment-marker` | substring identifying the fidelity ledger comment among PR comments (e.g. `fcs-fidelity-ledger`). Absent or blank — gate off |
 
-1. **Runs after `gh pr ready`.** FCS only assesses non-draft PRs (`pr.draft`
-   returns early), and the ready event is what starts the assessment, so the gate
-   sits after the existing ready step rather than before it.
+1. **Two checkpoints.** FCS only assesses non-draft PRs (`pr.draft` returns early),
+   and the ready event starts the assessment — so the first read is after `gh pr ready`
+   (Step 10). FCS is slow (the forward ledger is an LLM extraction and assessment; the
+   reverse ledger adds several reviewer passes after the comment is already posted), so
+   the ledger is often `pending` at Step 10. Step 10 then records `pending` in the PR
+   body and finishes; `/feature-end` reads it again before merging (Step 3.8), when it
+   has usually completed, and triages it there. Still `pending` at merge time is
+   recorded in the session log and does not block the merge — the ledger is advisory.
 2. **Matches the comment to the head commit.** FCS edits one comment in place on
    each later push (`Assessed against \`<sha>\``). `bin/fidelity-ledger.py --pr N
    --wait 9` classifies it as `ready` / `pending` (no comment yet, earlier commit,

@@ -84,8 +84,10 @@ ledger under *Unrequested behaviour* lists what the code does that no claim asks
 |---|---|
 | `fidelity-comment-marker` | substring identifying the ledger comment among PR comments (e.g. `fcs-fidelity-ledger`). Absent or blank — gate off |
 
-The gate runs once, at Step 10 after `gh pr ready` — the ready event is what triggers
-FCS. With the key unset it is a no-op.
+The gate runs at Step 10 after `gh pr ready` — the ready event is what triggers FCS — and
+is checked again in `/feature-end` (Step 3.8) before the merge. FCS runs take minutes, so
+the ledger is often not ready at Step 10; it usually is by merge time. With the key unset
+both checks are no-ops.
 
 ## Steps — Shared preamble
 
@@ -1103,7 +1105,7 @@ the Bash call a 600000 ms timeout.
 |---|---|
 | `ledger: off` | `fidelity-comment-marker` is not configured — skip this gate. |
 | `ledger: ready` | The comment body follows. Triage every row below. |
-| `ledger: pending` | Still running (or still on an earlier commit) after 9 min — run the same command once more. If it is still pending, append one line to the PR body: "Fidelity ledger: not ready before report." and stop the loop. |
+| `ledger: pending` | Still running (or still on an earlier commit) after 9 min — normal for FCS, which is slow. If a body is printed below the verdict, the forward ledger is complete and only the reverse section is still running: triage the forward rows now and treat the reverse ledger as pending. Append one line to the PR body: "Fidelity ledger: pending at report time." and continue to the report — `/feature-end` reads the ledger again before merging. Do not re-run the command here. |
 | `ledger: none` | No ledger comment appeared. Append one line to the PR body: "Fidelity ledger: no comment arrived before report." and continue. |
 
 **Triage (`ledger: ready`).** Every row is LLM-judged evidence, not a verdict — but every
@@ -1135,8 +1137,9 @@ bash ${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh ${CLAUDE_PLUGIN_ROOT}/bin/fidelit
 ```
 
 Reconcile the CI outcome as at the top of Step 10, then triage the new ledger the same
-way. **Two rounds is the cap** — anything still open after the second re-read is recorded
-in the session log and the report, not fixed in a third.
+way. If the re-read is `pending`, record it and stop here — `/feature-end` reads the ledger
+again before merge. **Two rounds is the cap** — anything still open after the second
+re-read is recorded in the session log and the report, not fixed in a third.
 
 A **docs-only commit** pushed after a clean ledger (session log, LLD text) would still
 replace it with a docs-only ledger — put `[skip claims]` in its commit message so FCS
@@ -1149,7 +1152,7 @@ Then summarise what was done:
 - Tests added / total
 - Review outcome: what was found, what was fixed, what was deferred
 - CI outcome: pass / fail (always known by this point — no "pending" in the report), and whether the PR was marked ready
-- Fidelity ledger outcome: fixed / recorded / dismissed rows, or "not configured" / "no comment arrived"
+- Fidelity ledger outcome: fixed / recorded / dismissed rows, or "pending" / "not configured" / "no comment arrived"
 - Any warnings or notes (PR size, diagnostics findings, design drift)
 - Suggested next item from the board
 

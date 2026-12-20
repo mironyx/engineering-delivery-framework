@@ -28,7 +28,8 @@ flowchart TD
     S3 --> S3_5["S3.5: Rebase onto latest base<br/>git rebase origin/base"]
     S3_5 --> S3_5_CHK{"Conflict?"}
     S3_5_CHK -->|"Yes"| STOP_CONFLICT(["fa:fa-ban Stop: rebase conflict"])
-    S3_5_CHK -->|"No"| S4
+    S3_5_CHK -->|"No"| S3_8["S3.8: Fidelity ledger gate<br/>(if configured: read before merge,<br/>triage rows → record in session log)"]
+    S3_8 --> S4
 
     S4["S4: Merge PR<br/>gh pr merge --squash"] --> S4_CHK{"Merged?"}
     S4_CHK -->|"No"| STOP_MERGE(["fa:fa-ban Stop: merge failed"])
@@ -50,7 +51,7 @@ flowchart TD
     classDef stop fill:#f7d6d6,stroke:#8a2d2d,color:#441a1a
 
     class START,DONE startend
-    class S1,S1_5,S2,S2_5,S2_5_ZERO,S2_5_POST,S2_6,S3,S3_5,S4,S5,S6_4,S6_5,S6_6,S7 process
+    class S1,S1_5,S2,S2_5,S2_5_ZERO,S2_5_POST,S2_6,S3,S3_5,S3_8,S4,S5,S6_4,S6_5,S6_6,S7 process
     class S1_5_RUN agent
     class S0,S1_CHK,S1_5_CHK,S2_5_CHK,S3_5_CHK,S4_CHK decision
     class STOP_GATE,STOP_REVIEW,STOP_CONFLICT,STOP_MERGE stop

@@ -63,7 +63,10 @@ def classify(head_sha: str, marker: str, comments: list[str]) -> tuple[int, list
                    f"head is {head_sha[:8]}"]
 
     if REVERSE_PENDING in body:
-        return 3, [f"ledger: pending — reverse ledger still running for head {head_sha[:8]}"]
+        # The forward ledger is complete; only the reverse section is still running.
+        # Print what exists so the forward rows can be triaged now.
+        return 3, [f"ledger: pending — reverse ledger still running for head {head_sha[:8]}",
+                   "", body]
 
     short = head_sha[:8]
     return 0, [f"ledger: ready — head {short}", "", body]

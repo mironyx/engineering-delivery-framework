@@ -72,6 +72,8 @@ def test_pending_when_reverse_ledger_still_running():
     code, lines = _mod().classify(HEAD, MARKER, [body])
     assert code == 3
     assert "reverse ledger still running" in lines[0]
+    # the forward ledger is already usable and is printed with the pending verdict
+    assert "Unrequested behaviour" in "\n".join(lines)
 
 
 def test_ready_when_status_line_carries_no_sha():
