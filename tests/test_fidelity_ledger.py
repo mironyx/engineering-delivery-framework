@@ -84,6 +84,12 @@ def test_ready_when_status_line_carries_no_sha():
     assert lines[0].startswith("ledger: ready")
 
 
+def test_retryable_only_polls_pending_and_none():
+    mod = _mod()
+    assert mod.retryable(3) and mod.retryable(4)
+    assert not mod.retryable(0) and not mod.retryable(5)
+
+
 def test_read_marker_strips_backticks_and_html_comment(tmp_path):
     kb = tmp_path / "kb"
     kb.mkdir()

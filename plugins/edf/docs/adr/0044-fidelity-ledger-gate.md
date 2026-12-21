@@ -38,9 +38,13 @@ via `kb/conventions.md`:
    recorded in the session log and does not block the merge — the ledger is advisory.
 2. **Matches the comment to the head commit.** FCS edits one comment in place on
    each later push (`Assessed against \`<sha>\``). `bin/fidelity-ledger.py --pr N
-   --wait 9` classifies it as `ready` / `pending` (no comment yet, earlier commit,
-   or reverse ledger still running) / `none` / `off`, and prints the body when
-   ready. `--wait` polls like `ci-status.py`.
+   --wait 9` classifies it as `ready` / `pending` (a comment assessed against an
+   earlier commit, or the reverse ledger still running) / `none` (no comment yet)
+   / `off` / `unknown` (a failed `gh` query), and prints the body when ready.
+   `--wait` polls like `ci-status.py` while the verdict is `pending` or `none`;
+   `unknown` is not retried. A status line with no commit id (`no_code_change`,
+   `no_intent`, `extraction_timed_out`) carries no verdicts to triage and is
+   accepted as ready.
 3. **Every row is triaged, not obeyed.** A claim not fully realised is fixed in
    code, or the source document is corrected, or the difference is recorded under
    `## Design deviations` and in the session log. An unrequested behaviour row is

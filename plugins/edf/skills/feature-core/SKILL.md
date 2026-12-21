@@ -394,6 +394,11 @@ Append to the session log:
 | Spec item | Source | Done at |
 |-----------|--------|---------|
 | <verb or field, as the spec words it> | LLD §6 | |
+
+### FCS checks (filled at Step 10)
+
+- Intent check: <flagged claims addressed/recorded | no comment | mode off>
+- Fidelity ledger: <rows fixed/recorded/dismissed | pending | none | mode off>
 ````
 
 **One row per verb and per field — not per function, not per file.** Decompose the
@@ -1079,6 +1084,9 @@ bash ${CLAUDE_PLUGIN_ROOT}/bin/draft-pr.sh read --pr <pr-number>
 
 If the mode is off (`intent: off`), skip this gate.
 
+Write the outcome on the session log's `### FCS checks` → `Intent check:` line — one phrase:
+`present — N flagged, all addressed/recorded`, `none — no comment arrived`, or `mode off`.
+
 **Mark the PR ready** once CI is `ci: pass` or `ci: none` and no review fixes remain — this
 is the single point where ready-for-review automation should fire. Push nothing after it,
 unless the fidelity ledger gate below produces a fix: that push is what makes FCS re-assess
@@ -1107,6 +1115,10 @@ the Bash call a 600000 ms timeout.
 | `ledger: ready` | The comment body follows. Triage every row below. |
 | `ledger: pending` | Still running (or still on an earlier commit) after 9 min — normal for FCS, which is slow. If a body is printed below the verdict, the forward ledger is complete and only the reverse section is still running: triage the forward rows now and treat the reverse ledger as pending. Append one line to the PR body: "Fidelity ledger: pending at report time." and continue to the report — `/feature-end` reads the ledger again before merging. Do not re-run the command here. |
 | `ledger: none` | No ledger comment appeared. Append one line to the PR body: "Fidelity ledger: no comment arrived before report." and continue. |
+| `ledger: unknown` | `gh` query failed (auth, network, missing `gh`). Record it in the PR body and report — not `pending`, and not retried. |
+
+Write the outcome on the session log's `### FCS checks` → `Fidelity ledger:` line — one
+phrase: `ready — X fixed, Y recorded, Z dismissed`, `pending`, `none`, `unknown`, or `mode off`.
 
 **Triage (`ledger: ready`).** Every row is LLM-judged evidence, not a verdict — but every
 row gets looked at: fix it, or record why it stands.

@@ -17,9 +17,10 @@ First output line is the verdict; the comment body follows when it is ready.
 
 Exit codes:
   0  ready    ledger assessed against the head commit; reverse ledger finished
-  3  pending  no comment yet, a comment for an earlier commit, or the reverse
-              ledger is still running ("Still running. This comment is edited...")
-  4  none     no fidelity ledger comment on the PR (after --wait, if given)
+  3  pending  a comment for an earlier commit, or the reverse ledger is still
+              running ("Still running. This comment is edited...")
+  4  none     no fidelity ledger comment on the PR yet — --wait keeps polling
+  5  unknown  gh query failed — not retried by --wait
 """
 
 import argparse
@@ -61,6 +62,8 @@ def classify(head_sha: str, marker: str, comments: list[str]) -> tuple[int, list
     if sha and not (head_sha.startswith(sha.group(1)) or sha.group(1).startswith(head_sha)):
         return 3, [f"ledger: pending — comment was assessed against {sha.group(1)[:8]}, "
                    f"head is {head_sha[:8]}"]
+    # A status line with no commit id (no_code_change, no_intent, extraction_timed_out)
+    # carries no verdicts to triage, so it is accepted as ready for the current head.
 
     if REVERSE_PENDING in body:
         # The forward ledger is complete; only the reverse section is still running.
@@ -93,8 +96,14 @@ def check_once(pr: str) -> tuple[int, list[str]]:
         head = data["headRefOid"]
         comments = [c.get("body") or "" for c in data.get("comments") or []]
     except (subprocess.CalledProcessError, FileNotFoundError, json.JSONDecodeError, KeyError) as e:
-        return 3, [f"ledger: unknown — gh query failed ({type(e).__name__})"]
+        return 5, [f"ledger: unknown — gh query failed ({type(e).__name__})"]
     return classify(head, marker, comments)
+
+
+def retryable(code: int) -> bool:
+    """Verdicts that mean 'not ready yet' — a missing or stale ledger is worth polling for;
+    a failed gh query (5) is not."""
+    return code in (3, 4)
 
 
 def main() -> int:
@@ -107,7 +116,7 @@ def main() -> int:
 
     deadline = time.monotonic() + args.wait * 60
     code, lines = check_once(args.pr)
-    while code in (3, 4) and time.monotonic() + 30 < deadline:
+    while retryable(code) and time.monotonic() + 30 < deadline:
         time.sleep(30)
         code, lines = check_once(args.pr)
     print("\n".join(lines))

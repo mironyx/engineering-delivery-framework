@@ -325,6 +325,10 @@ bash ${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh ${CLAUDE_PLUGIN_ROOT}/bin/fidelit
 | `ledger: ready` | If the session log already records a triage for this assessed commit (feature-core Step 10), skip — nothing changed. Otherwise triage every row as in feature-core Step 10: a claim not realised → fix in code, correct the source document, or record a deviation with a reason; an unrequested behaviour → remove, keep-and-record, or dismiss as a ledger miss. Record each decision in the session log. A code fix: commit, push, wait for CI (`ci-status.py --pr <number> --wait 9`), then read the ledger once more. |
 | `ledger: pending` | Still running after 9 min — if a body is printed below the verdict, triage the forward rows now and note the reverse section as pending. Record the pending state in the session log and proceed to merge; the ledger is advisory and FCS's own comment says it does not block merge. |
 | `ledger: none` | No ledger comment — record it in the session log and proceed to merge. |
+| `ledger: unknown` | `gh` query failed — record it in the session log and proceed to merge; do not retry. |
+
+Update the session log's `### FCS checks` → `Fidelity ledger:` line with this final outcome
+(`ready — X fixed, Y recorded, Z dismissed`, `pending`, `none`, `unknown`, or `mode off`).
 
 ### Step 4: Merge the PR
 
