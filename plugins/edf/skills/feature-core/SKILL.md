@@ -75,19 +75,17 @@ ready. With the mode off, all four are no-ops.
 
 ## Fidelity ledger gate (optional)
 
-FCS posts a fidelity ledger on a ready PR and edits the same comment on each later
-push. It compares the recorded intent with the code in both directions: the **forward**
-ledger lists every claim not fully realised (with a triage reason), and the **reverse**
-ledger under *Unrequested behaviour* lists what the code does that no claim asks for.
+FCS posts a *fidelity ledger* comment on a ready PR and edits it on each later push: the
+**forward** ledger lists claims not fully realised, and the **reverse** ledger under
+*Unrequested behaviour* lists what the code does that no claim asks for.
 
 | Key | Meaning |
 |---|---|
-| `fidelity-comment-marker` | substring identifying the ledger comment among PR comments (e.g. `fcs-fidelity-ledger`). Absent or blank — gate off |
+| `fidelity-comment-marker` | substring identifying the ledger comment (e.g. `fcs-fidelity-ledger`). Absent or blank — gate off |
 
-The gate runs at Step 10 after `gh pr ready` — the ready event is what triggers FCS — and
-is checked again in `/feature-end` (Step 3.8) before the merge. FCS runs take minutes, so
-the ledger is often not ready at Step 10; it usually is by merge time. With the key unset
-both checks are no-ops.
+Read at Step 10 (after `gh pr ready`, which triggers FCS) and again in `/feature-end`
+Step 3.8 before merge — FCS is slow and often still running at Step 10. Unset key: both
+no-ops.
 
 ## Steps — Shared preamble
 
@@ -1082,17 +1080,16 @@ bash ${CLAUDE_PLUGIN_ROOT}/bin/draft-pr.sh read --pr <pr-number>
   document or code fix, linked) or recorded in the session log and PR body with the
   reason it stands. Anything unresolved must be recorded before `gh pr ready`.
 
-**Fallback when no comment is available** (`off`, `none`, `no-marker`): do the read
-yourself — re-read the issue's ACs, the LLD and the PR body, and flag any claim that is too
-vague to check or that the design does not cover; resolve it as if the check had flagged it.
+**Fallback when no comment is available** (`off`, `none`, `no-marker`): re-read the issue
+ACs, LLD and PR body yourself; flag claims too vague to check or not covered by the design,
+and resolve them as if FCS had flagged them.
 
 Write the outcome on the session log's `### FCS checks` → `Intent check:` line — one phrase:
 `present — N flagged, all addressed/recorded` or `fallback — manual: N claims checked`.
 
 **Mark the PR ready** once CI is `ci: pass` or `ci: none` and no review fixes remain — this
 is the single point where ready-for-review automation should fire. Push nothing after it,
-unless the fidelity ledger gate below produces a fix: that push is what makes FCS re-assess
-the new head.
+except a fix from the fidelity ledger gate below (that push re-assesses the PR).
 
 ```bash
 gh pr ready <pr-number>
@@ -1101,54 +1098,48 @@ gh pr ready <pr-number>
 If CI ended as unresolved infra failure, leave the PR as a draft and say so in the report.
 
 **Fidelity ledger gate (only when `fidelity-comment-marker` is set):** FCS runs the
-ledger on the ready PR. Read it and act on every row — it is the last check that the code
-does what the intent said, and that anything extra is seen.
+ledger on the ready PR. Read it and act on every row — it checks the code against the
+intent and flags anything extra.
 
 ```bash
 bash ${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh ${CLAUDE_PLUGIN_ROOT}/bin/fidelity-ledger.py --pr <pr-number> --wait 9
 ```
 
-`--wait 9` polls until the ledger has been assessed against the current head commit — give
-the Bash call a 600000 ms timeout.
+`--wait 9` polls until the ledger is assessed against the current head — give the Bash
+call a 600000 ms timeout.
 
 | First line | Action |
 |---|---|
-| `ledger: off` | `fidelity-comment-marker` is not configured — do the fallback below. |
+| `ledger: off` | Not configured — do the fallback below. |
 | `ledger: ready` | The comment body follows. Triage every row below. |
-| `ledger: pending` | Still running (or still on an earlier commit) after 9 min — normal for FCS, which is slow. If a body is printed below the verdict, the forward ledger is complete and only the reverse section is still running: triage the forward rows now and treat the reverse ledger as pending. Append one line to the PR body: "Fidelity ledger: pending at report time." Do the fallback below for the rest, then continue to the report — `/feature-end` reads the ledger again before merging. Do not re-run the command here. |
-| `ledger: none` | No ledger comment appeared. Append one line to the PR body: "Fidelity ledger: no comment arrived before report." Do the fallback below. |
-| `ledger: unknown` | `gh` query failed (auth, network, missing `gh`). Record it in the PR body and report — not `pending`, and not retried. Do the fallback below. |
+| `ledger: pending` | FCS is slow; after 9 min it may still be running (or on an earlier commit). If a body is printed, the forward ledger is complete: triage those rows now, treat the reverse section as pending. Add "Fidelity ledger: pending at report time." to the PR body, do the fallback below, and continue — `/feature-end` reads again before merge. Do not re-run here. |
+| `ledger: none` | No comment. Add "Fidelity ledger: no comment arrived before report." to the PR body; do the fallback below. |
+| `ledger: unknown` | `gh` query failed (not retried). Record it in the PR body and report; do the fallback below. |
 
-Write the outcome on the session log's `### FCS checks` → `Fidelity ledger:` line — one
-phrase: `ready — X fixed, Y recorded, Z dismissed` or, when no ledger is available
-(`off`, `none`, `pending`, `unknown`), `fallback — manual: N claims checked, M extras`.
+**Fallback (`off`, `none`, `pending`, `unknown`)** — do the check yourself before finishing:
 
-**Fallback when no ledger is available** (`off`, `none`, `pending`, `unknown`): do the check
-yourself before finishing. The forward half is already in the session log — confirm every
-row of the `## Spec checklist` Traceability table against the diff (a row the diff does not
-back is a claim not realised). For the reverse half, read your own diff against the recorded
-intent (issue ACs, LLD, PR body) and note any behaviour none of them asks for.
+- forward: confirm each row of the session log's `## Spec checklist` Traceability table
+  against the diff (a row the diff does not back is a claim not realised);
+- reverse: read the diff against the recorded intent (issue ACs, LLD, PR body) and note any
+  behaviour none of them asks for.
 
-**Triage (`ledger: ready`).** Every row is LLM-judged evidence, not a verdict — but every
-row gets looked at: fix it, or record why it stands.
+Record the outcome on the session log's `### FCS checks` → `Fidelity ledger:` line:
+`ready — X fixed, Y recorded, Z dismissed`, else `fallback — manual: N claims checked, M extras`.
 
-- **A claim not fully realised** (verdict *Partially realised* / *Not realised*; triage
-  *Not implemented* / *Implemented differently* / *Can't tell*) — one of:
-  - **Code is missing it** → implement it (Steps 4–5), add the test, commit.
-  - **The claim is wrong** (overstated, or pulled from a wider design document) →
-    correct the source document (issue / LLD / PR body) and record the dismissal with
-    its reason in the session log and PR body.
-  - **Built differently on purpose** → record it under `## Design deviations` in the
-    PR body and in the session log.
-- **Unrequested behaviour** (the reverse ledger — not automatically wrong) — one of:
-  - **Remove it** if it is scope creep or accidental.
-  - **Keep it and say so**: it is not in the intent yet, so add it to the LLD (or
-    `## Design deviations` in the PR body) and note why in the session log.
-  - **Dismiss it** as a ledger miss (claims extraction can miss intent) — record the
-    reason in the session log, no code change.
-- **Could not verify** rows — no action; check by hand if cheap and note the result.
+**Triage (`ledger: ready`)** — every row is LLM-judged evidence, but every row is looked at:
+fix it, or record why it stands.
 
-**If triage changed code or docs**, commit and push. The PR is already ready, so the push
+- **Claim not fully realised** (*Partially realised* / *Not realised*; triage *Not
+  implemented* / *Implemented differently* / *Can't tell*): implement it (Steps 4–5), or
+  correct the source document (issue / LLD / PR body) if the claim is wrong, or record
+  `## Design deviations` if built differently on purpose. Record the decision and reason in
+  the session log (and PR body for deviations).
+- **Unrequested behaviour** (reverse ledger — not automatically wrong): remove it, or keep
+  it and add it to the LLD / `## Design deviations`, or dismiss it as a ledger miss (claims
+  extraction can miss intent). Record the decision in the session log.
+- **Could not verify**: no action; check by hand if cheap.
+
+**If triage changed code or docs**, commit and push — the PR is already ready, so the push
 re-runs CI and FCS replaces the ledger for the new head:
 
 ```bash
@@ -1157,14 +1148,12 @@ bash ${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh ${CLAUDE_PLUGIN_ROOT}/bin/ci-stat
 bash ${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh ${CLAUDE_PLUGIN_ROOT}/bin/fidelity-ledger.py --pr <pr-number> --wait 9
 ```
 
-Reconcile the CI outcome as at the top of Step 10, then triage the new ledger the same
-way. If the re-read is `pending`, record it and stop here — `/feature-end` reads the ledger
-again before merge. **Two rounds is the cap** — anything still open after the second
-re-read is recorded in the session log and the report, not fixed in a third.
+Reconcile CI as at the top of Step 10, then triage the new ledger. If the re-read is
+`pending`, stop — `/feature-end` reads it again before merge. **Two rounds max**; anything
+still open is recorded in the session log and the report.
 
-A **docs-only commit** pushed after a clean ledger (session log, LLD text) would still
-replace it with a docs-only ledger — put `[skip claims]` in its commit message so FCS
-keeps the current ledger. Never add that token to a commit that changes code.
+A **docs-only commit** after a clean ledger replaces it — put `[skip claims]` in its
+message to keep the current ledger. Never on a commit that changes code.
 
 Then summarise what was done:
 

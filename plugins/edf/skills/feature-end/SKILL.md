@@ -309,27 +309,24 @@ Skip this step if already in the main repo (`IS_WORKTREE = "no"`).
 
 ### Step 3.8: Fidelity ledger gate (only when `fidelity-comment-marker` is set)
 
-FCS's fidelity ledger is slow — its reverse ledger runs several reviewer passes after the
-forward ledger is posted, so it is often still running when feature-core reports. By merge
-time it has usually finished. Read it before merging:
+FCS is slow and was often still running at Step 10; it has usually finished by merge time.
+Read it before merging:
 
 ```bash
 bash ${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh ${CLAUDE_PLUGIN_ROOT}/bin/fidelity-ledger.py --pr <number> --wait 9
 ```
 
-`--wait 9` polls until the ledger is assessed against the current head (600000 ms Bash timeout).
+`--wait 9` polls until the ledger is assessed against the current head (600000 ms timeout).
 
 | First line | Action |
 |---|---|
 | `ledger: off` | `fidelity-comment-marker` is not configured — skip. |
-| `ledger: ready` | If the session log already records a triage for this assessed commit (feature-core Step 10), skip — nothing changed. Otherwise triage every row as in feature-core Step 10: a claim not realised → fix in code, correct the source document, or record a deviation with a reason; an unrequested behaviour → remove, keep-and-record, or dismiss as a ledger miss. Record each decision in the session log. A code fix: commit, push, wait for CI (`ci-status.py --pr <number> --wait 9`), then read the ledger once more. |
-| `ledger: pending` | Still running after 9 min — if a body is printed below the verdict, triage the forward rows now and note the reverse section as pending. Record the pending state in the session log and proceed to merge; the ledger is advisory and FCS's own comment says it does not block merge. |
-| `ledger: none` | No ledger comment — record it in the session log and proceed to merge. |
-| `ledger: unknown` | `gh` query failed — record it in the session log and proceed to merge; do not retry. |
+| `ledger: ready` | If the session log already records a triage for this commit, skip. Otherwise triage every row as in feature-core Step 10 and record each decision in the session log. A code fix: commit, push, wait for CI (`ci-status.py --pr <number> --wait 9`), then read the ledger once more. |
+| `ledger: pending` | Still running — triage a printed body's forward rows now, note the reverse as pending. Record in the session log and merge; the ledger is advisory. |
+| `ledger: none` / `ledger: unknown` | Record it in the session log and merge. |
 
-Update the session log's `### FCS checks` → `Fidelity ledger:` line: `ready — X fixed,
-Y recorded, Z dismissed` after triage, or keep the `fallback — manual …` entry written at
-Step 10 and note the final state (`pending` / `none` / `unknown` / `off`) beside it.
+Update the session log's `### FCS checks` → `Fidelity ledger:` line: `ready — …` after
+triage, else keep the Step 10 `fallback — manual …` entry and note the final state beside it.
 
 ### Step 4: Merge the PR
 
