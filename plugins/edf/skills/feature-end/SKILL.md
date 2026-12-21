@@ -307,6 +307,27 @@ This must be a **separate** Bash call. The Bash tool retains CWD between calls, 
 
 Skip this step if already in the main repo (`IS_WORKTREE = "no"`).
 
+### Step 3.8: Fidelity ledger gate (only when `fidelity-comment-marker` is set)
+
+FCS is slow and was often still running at Step 10; it has usually finished by merge time.
+Read it before merging:
+
+```bash
+bash ${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh ${CLAUDE_PLUGIN_ROOT}/bin/fidelity-ledger.py --pr <number> --wait 9
+```
+
+`--wait 9` polls until the ledger is assessed against the current head (600000 ms timeout).
+
+| First line | Action |
+|---|---|
+| `ledger: off` | `fidelity-comment-marker` is not configured — skip. |
+| `ledger: ready` | If the session log already records a triage for this commit, skip. Otherwise triage every row as in feature-core Step 10 and record each decision in the session log. A code fix: commit, push, wait for CI (`ci-status.py --pr <number> --wait 9`), then read the ledger once more. |
+| `ledger: pending` | Still running — triage a printed body's forward rows now, note the reverse as pending. Record in the session log and merge; the ledger is advisory. |
+| `ledger: none` / `ledger: unknown` | Record it in the session log and merge. |
+
+Update the session log's `### FCS checks` → `Fidelity ledger:` line: `ready — …` after
+triage, else keep the Step 10 `fallback — manual …` entry and note the final state beside it.
+
 ### Step 4: Merge the PR
 
 First check whether the PR is already merged (user may have merged via GitHub UI):
