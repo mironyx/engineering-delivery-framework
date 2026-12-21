@@ -327,8 +327,9 @@ bash ${CLAUDE_PLUGIN_ROOT}/hooks/run-python.sh ${CLAUDE_PLUGIN_ROOT}/bin/fidelit
 | `ledger: none` | No ledger comment — record it in the session log and proceed to merge. |
 | `ledger: unknown` | `gh` query failed — record it in the session log and proceed to merge; do not retry. |
 
-Update the session log's `### FCS checks` → `Fidelity ledger:` line with this final outcome
-(`ready — X fixed, Y recorded, Z dismissed`, `pending`, `none`, `unknown`, or `mode off`).
+Update the session log's `### FCS checks` → `Fidelity ledger:` line: `ready — X fixed,
+Y recorded, Z dismissed` after triage, or keep the `fallback — manual …` entry written at
+Step 10 and note the final state (`pending` / `none` / `unknown` / `off`) beside it.
 
 ### Step 4: Merge the PR
 

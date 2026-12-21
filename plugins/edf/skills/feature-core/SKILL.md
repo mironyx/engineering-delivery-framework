@@ -397,8 +397,8 @@ Append to the session log:
 
 ### FCS checks (filled at Step 10)
 
-- Intent check: <flagged claims addressed/recorded | no comment | mode off>
-- Fidelity ledger: <rows fixed/recorded/dismissed | pending | none | mode off>
+- Intent check: <flagged claims addressed/recorded | fallback — manual: N claims checked>
+- Fidelity ledger: <rows fixed/recorded/dismissed | fallback — manual: N claims checked, M extras>
 ````
 
 **One row per verb and per field — not per function, not per file.** Decompose the
@@ -1082,10 +1082,12 @@ bash ${CLAUDE_PLUGIN_ROOT}/bin/draft-pr.sh read --pr <pr-number>
   document or code fix, linked) or recorded in the session log and PR body with the
   reason it stands. Anything unresolved must be recorded before `gh pr ready`.
 
-If the mode is off (`intent: off`), skip this gate.
+**Fallback when no comment is available** (`off`, `none`, `no-marker`): do the read
+yourself — re-read the issue's ACs, the LLD and the PR body, and flag any claim that is too
+vague to check or that the design does not cover; resolve it as if the check had flagged it.
 
 Write the outcome on the session log's `### FCS checks` → `Intent check:` line — one phrase:
-`present — N flagged, all addressed/recorded`, `none — no comment arrived`, or `mode off`.
+`present — N flagged, all addressed/recorded` or `fallback — manual: N claims checked`.
 
 **Mark the PR ready** once CI is `ci: pass` or `ci: none` and no review fixes remain — this
 is the single point where ready-for-review automation should fire. Push nothing after it,
@@ -1111,14 +1113,21 @@ the Bash call a 600000 ms timeout.
 
 | First line | Action |
 |---|---|
-| `ledger: off` | `fidelity-comment-marker` is not configured — skip this gate. |
+| `ledger: off` | `fidelity-comment-marker` is not configured — do the fallback below. |
 | `ledger: ready` | The comment body follows. Triage every row below. |
-| `ledger: pending` | Still running (or still on an earlier commit) after 9 min — normal for FCS, which is slow. If a body is printed below the verdict, the forward ledger is complete and only the reverse section is still running: triage the forward rows now and treat the reverse ledger as pending. Append one line to the PR body: "Fidelity ledger: pending at report time." and continue to the report — `/feature-end` reads the ledger again before merging. Do not re-run the command here. |
-| `ledger: none` | No ledger comment appeared. Append one line to the PR body: "Fidelity ledger: no comment arrived before report." and continue. |
-| `ledger: unknown` | `gh` query failed (auth, network, missing `gh`). Record it in the PR body and report — not `pending`, and not retried. |
+| `ledger: pending` | Still running (or still on an earlier commit) after 9 min — normal for FCS, which is slow. If a body is printed below the verdict, the forward ledger is complete and only the reverse section is still running: triage the forward rows now and treat the reverse ledger as pending. Append one line to the PR body: "Fidelity ledger: pending at report time." Do the fallback below for the rest, then continue to the report — `/feature-end` reads the ledger again before merging. Do not re-run the command here. |
+| `ledger: none` | No ledger comment appeared. Append one line to the PR body: "Fidelity ledger: no comment arrived before report." Do the fallback below. |
+| `ledger: unknown` | `gh` query failed (auth, network, missing `gh`). Record it in the PR body and report — not `pending`, and not retried. Do the fallback below. |
 
 Write the outcome on the session log's `### FCS checks` → `Fidelity ledger:` line — one
-phrase: `ready — X fixed, Y recorded, Z dismissed`, `pending`, `none`, `unknown`, or `mode off`.
+phrase: `ready — X fixed, Y recorded, Z dismissed` or, when no ledger is available
+(`off`, `none`, `pending`, `unknown`), `fallback — manual: N claims checked, M extras`.
+
+**Fallback when no ledger is available** (`off`, `none`, `pending`, `unknown`): do the check
+yourself before finishing. The forward half is already in the session log — confirm every
+row of the `## Spec checklist` Traceability table against the diff (a row the diff does not
+back is a claim not realised). For the reverse half, read your own diff against the recorded
+intent (issue ACs, LLD, PR body) and note any behaviour none of them asks for.
 
 **Triage (`ledger: ready`).** Every row is LLM-judged evidence, not a verdict — but every
 row gets looked at: fix it, or record why it stands.
